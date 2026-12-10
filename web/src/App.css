@@ -1,0 +1,46 @@
+.app { max-width: 1000px; margin: 0 auto; padding: 16px; font-family: system-ui, sans-serif; color: #1d1d1f; }
+header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+h1 { font-size: 1.4rem; margin: 0 0 8px; }
+.score { display: flex; gap: 8px; align-items: baseline; font-weight: 600; }
+.score .len { font-weight: 400; color: #666; margin-left: 12px; }
+.board { width: 100%; height: auto; display: block; user-select: none; }
+.frame { fill: #5b3a1e; }
+.felt { fill: #2f6b4f; }
+.bar { fill: #4a2f17; }
+.tray { fill: #3d2714; }
+.point.odd { fill: #e8d3a8; }
+.point.even { fill: #a0522d; }
+.point.target { fill: #f2c94c; }
+.pointnum { font-size: 13px; fill: #f5e9d0; }
+.hit { fill: transparent; cursor: pointer; }
+.target-tray { fill: rgba(242, 201, 76, 0.35); }
+.checker { stroke-width: 2; }
+.checker.p0 { fill: #fafafa; stroke: #999; }
+.checker.p1 { fill: #222; stroke: #000; }
+.checker.selected { stroke: #f2c94c; stroke-width: 5; }
+.count { font-size: 20px; font-weight: 700; pointer-events: none; }
+.count.p0 { fill: #222; }
+.count.p1 { fill: #fafafa; }
+.off.p0 { fill: #fafafa; }
+.off.p1 { fill: #222; stroke: #666; }
+.cube { fill: #fff; stroke: #333; stroke-width: 2; }
+.cubeval { font-size: 20px; font-weight: 700; }
+.die rect { stroke: #333; stroke-width: 2; }
+.die.p0 rect { fill: #fafafa; }
+.die.p0 circle { fill: #222; }
+.die.p1 rect { fill: #222; }
+.die.p1 circle { fill: #fafafa; }
+.die.used { opacity: 0.35; }
+.clickable { cursor: pointer; }
+.panel { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.pips { color: #555; }
+.status { font-size: 1.1rem; min-height: 1.5em; }
+.moveText { font-family: ui-monospace, monospace; }
+.buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+button { font: inherit; padding: 10px 18px; border-radius: 8px; border: 0; background: #2f6b4f; color: #fff; cursor: pointer; }
+button:disabled { opacity: 0.4; cursor: default; }
+button.secondary { background: #e9e9ee; color: #1d1d1f; }
+button.link { background: none; color: #666; text-decoration: underline; }
+.banner { background: #fff3cd; border: 1px solid #e0c36b; padding: 8px 12px; border-radius: 8px; margin: 8px 0; }
+.setup { text-align: center; padding-top: 60px; }
+.setup .buttons { justify-content: center; }

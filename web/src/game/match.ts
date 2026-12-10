@@ -1,0 +1,177 @@
+// Match and game flow: opening roll, doubling cube, Crawford rule, scoring.
+import { initialPosition, legalPlays, other, winKind, type Play, type Player, type Position } from './rules'
+
+export type Dice = [number, number]
+export type CubeOwner = -1 | 0 | 1 // -1 = centred
+
+export interface Cube {
+  value: number
+  owner: CubeOwner
+}
+
+export type Phase = 'opening' | 'preRoll' | 'doubled' | 'moving' | 'gameOver' | 'matchOver'
+
+export interface GameResult {
+  winner: Player
+  points: number
+  kind: 1 | 2 | 3
+  dropped: boolean
+}
+
+/** One decision in the game, kept for the post-game review. */
+export interface LogEntry {
+  player: Player
+  action: 'roll' | 'double' | 'take' | 'drop' | 'move'
+  position: Position // before the action
+  cube: Cube
+  score: [number, number]
+  crawford: boolean
+  dice?: Dice
+  play?: Play
+  /** For 'roll': the player could have doubled instead. */
+  couldDouble?: boolean
+}
+
+export interface GameState {
+  number: number
+  pos: Position
+  turn: Player
+  phase: Phase
+  dice: Dice | null
+  cube: Cube
+  crawford: boolean
+  openingDice?: Dice
+  result?: GameResult
+  log: LogEntry[]
+}
+
+export interface MatchState {
+  length: number
+  score: [number, number]
+  crawfordUsed: boolean
+  game: GameState
+  games: GameState[] // finished games
+  winner?: Player
+}
+
+const rollDie = () => 1 + Math.floor(Math.random() * 6)
+export const rollDice = (): Dice => [rollDie(), rollDie()]
+
+function newGame(number: number, crawford: boolean): GameState {
+  return {
+    number,
+    pos: initialPosition(),
+    turn: 0,
+    phase: 'opening',
+    dice: null,
+    cube: { value: 1, owner: -1 },
+    crawford,
+    log: [],
+  }
+}
+
+export function newMatch(length: number): MatchState {
+  return { length, score: [0, 0], crawfordUsed: false, game: newGame(1, false), games: [] }
+}
+
+function withGame(m: MatchState, g: Partial<GameState>): MatchState {
+  return { ...m, game: { ...m.game, ...g } }
+}
+
+function logEntry(m: MatchState, e: Omit<LogEntry, 'position' | 'cube' | 'score' | 'crawford'>): LogEntry {
+  return { ...e, position: m.game.pos, cube: m.game.cube, score: m.score, crawford: m.game.crawford }
+}
+
+/** Each player rolls one die; the higher one moves first using both. Ties re-roll. */
+export function openingRoll(m: MatchState, roll: () => Dice = rollDice): MatchState {
+  let d = roll()
+  while (d[0] === d[1]) d = roll()
+  const turn: Player = d[0] > d[1] ? 0 : 1
+  const g = withGame(m, { turn, dice: d, openingDice: d, phase: 'moving' })
+  return { ...g, game: { ...g.game, log: [...g.game.log, logEntry(g, { player: turn, action: 'roll', dice: d, couldDouble: false })] } }
+}
+
+export function canDouble(m: MatchState): boolean {
+  const g = m.game
+  if (g.phase !== 'preRoll' || g.crawford) return false
+  if (g.cube.owner !== -1 && g.cube.owner !== g.turn) return false
+  // a cube that already covers the match is dead
+  if (m.score[g.turn] + g.cube.value >= m.length) return false
+  return true
+}
+
+export function roll(m: MatchState, dice: Dice = rollDice()): MatchState {
+  if (m.game.phase !== 'preRoll') throw new Error('not time to roll')
+  const entry = logEntry(m, { player: m.game.turn, action: 'roll', dice, couldDouble: canDouble(m) })
+  return withGame(m, { dice, phase: 'moving', log: [...m.game.log, entry] })
+}
+
+export function double(m: MatchState): MatchState {
+  if (!canDouble(m)) throw new Error('cannot double now')
+  const entry = logEntry(m, { player: m.game.turn, action: 'double' })
+  return withGame(m, { phase: 'doubled', log: [...m.game.log, entry] })
+}
+
+/** The player not on turn accepts; they now own the cube. */
+export function take(m: MatchState): MatchState {
+  if (m.game.phase !== 'doubled') throw new Error('no double to take')
+  const taker = other(m.game.turn)
+  const entry = logEntry(m, { player: taker, action: 'take' })
+  return withGame(m, {
+    phase: 'preRoll',
+    cube: { value: m.game.cube.value * 2, owner: taker },
+    log: [...m.game.log, entry],
+  })
+}
+
+/** The player not on turn refuses and loses the current cube value. */
+export function drop(m: MatchState): MatchState {
+  if (m.game.phase !== 'doubled') throw new Error('no double to drop')
+  const entry = logEntry(m, { player: other(m.game.turn), action: 'drop' })
+  const m2 = withGame(m, { log: [...m.game.log, entry] })
+  return endGame(m2, { winner: m.game.turn, points: m.game.cube.value, kind: 1, dropped: true })
+}
+
+export function currentPlays(m: MatchState): Play[] {
+  const g = m.game
+  if (g.phase !== 'moving' || !g.dice) return []
+  return legalPlays(g.pos, g.turn, g.dice)
+}
+
+export function playMove(m: MatchState, play: Play): MatchState {
+  const g = m.game
+  if (g.phase !== 'moving' || !g.dice) throw new Error('not time to move')
+  const entry = logEntry(m, { player: g.turn, action: 'move', dice: g.dice, play })
+  const m2 = withGame(m, { pos: play.position, log: [...g.log, entry] })
+  const kind = winKind(play.position, g.turn)
+  if (kind > 0) {
+    return endGame(m2, { winner: g.turn, points: g.cube.value * kind, kind: kind as 1 | 2 | 3, dropped: false })
+  }
+  return withGame(m2, { turn: other(g.turn), dice: null, phase: 'preRoll' })
+}
+
+function endGame(m: MatchState, result: GameResult): MatchState {
+  const score: [number, number] = [...m.score]
+  score[result.winner] = Math.min(m.length, score[result.winner] + result.points)
+  const finished: GameState = { ...m.game, phase: 'gameOver', result, dice: null }
+  const done = score[result.winner] >= m.length
+  return {
+    ...m,
+    score,
+    game: done ? { ...finished, phase: 'matchOver' } : finished,
+    winner: done ? result.winner : undefined,
+  }
+}
+
+/** Start the next game after a game ends, applying the Crawford rule. */
+export function nextGame(m: MatchState): MatchState {
+  if (m.game.phase !== 'gameOver') throw new Error('game not over')
+  const atMatchPoint = m.score.some((s) => s === m.length - 1)
+  const crawford = atMatchPoint && !m.crawfordUsed
+  return {
+    ...m,
+    crawfordUsed: m.crawfordUsed || crawford,
+    games: [...m.games, m.game],
+    game: newGame(m.game.number + 1, crawford),
+  }
+}
