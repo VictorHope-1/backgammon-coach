@@ -162,11 +162,21 @@ export function Review({ game, matchLength, onClose }: Props) {
             )}
             {d.alternatives.length > 1 && (
               <table className="alts">
+                {!isMove && (
+                  <thead>
+                    <tr>
+                      <th>{d.kind === 'cube' ? 'Cube action' : 'Response'}</th>
+                      <th className="num">Equity for {d.player === 0 ? 'you' : 'gnubg'}</th>
+                    </tr>
+                  </thead>
+                )}
                 <tbody>
                   {d.alternatives.map((a) => (
                     <tr key={a.text} className={a.text === d.played || a.text.startsWith(`${d.played},`) ? 'played' : ''}>
                       <td>{a.text}</td>
-                      <td className="num">{a.loss < 0.0005 ? '' : `−${a.loss.toFixed(3)}`}</td>
+                      <td className="num">
+                        {isMove ? (a.loss < 0.0005 ? '' : `−${a.loss.toFixed(3)}`) : `${a.equity >= 0 ? '+' : ''}${a.equity.toFixed(3)}`}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
