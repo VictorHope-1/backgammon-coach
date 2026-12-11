@@ -1,0 +1,138 @@
+// Saved game history, kept in the browser's localStorage. Every finished or
+// abandoned game is saved with its log; its review is saved once it has been run,
+// so reopening a past review doesn't need the engine.
+import type { GameState, MatchState } from './game/match'
+import { combineSummaries, type GameReview, type PlayerSummary } from './game/review'
+
+const KEY = 'bg-coach-history'
+const MAX_GAMES = 200
+
+export interface HistoryGame {
+  id: string // `${matchId}:${game number}`
+  matchId: string
+  matchLength: number
+  number: number
+  savedAt: number
+  /** Match score after this game. */
+  score: [number, number]
+  /** Set when the match was abandoned during this game. */
+  abandoned?: boolean
+  game: GameState
+  review?: GameReview
+}
+
+export function matchIdOf(m: MatchState): string {
+  return m.id ?? 'match'
+}
+
+export function loadHistory(): HistoryGame[] {
+  try {
+    const raw = localStorage.getItem(KEY)
+    return raw ? (JSON.parse(raw) as HistoryGame[]) : []
+  } catch {
+    return []
+  }
+}
+
+function store(list: HistoryGame[]) {
+  let keep = list.slice(-MAX_GAMES)
+  // if the browser runs out of room, drop the oldest games until it fits
+  while (keep.length > 0) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(keep))
+      return
+    } catch {
+      keep = keep.slice(Math.max(1, Math.floor(keep.length / 10)))
+    }
+  }
+}
+
+/** Save every finished game of `m` that isn't saved yet (and refresh the abandoned flag). */
+export function recordMatch(m: MatchState) {
+  const matchId = matchIdOf(m)
+  const g = m.game
+  const done: GameState[] = [...m.games, ...(g.phase === 'gameOver' || g.phase === 'matchOver' ? [g] : [])].filter(
+    (x) => x.log.length > 0,
+  )
+  if (done.length === 0) return
+  const list = loadHistory()
+  let changed = false
+  const lastNumber = done[done.length - 1].number
+  for (const game of done) {
+    const id = `${matchId}:${game.number}`
+    // the abandon flag goes on the last game saved (an abandoned game with no moves isn't saved)
+    const abandoned = m.abandoned && game.number === lastNumber ? true : undefined
+    const existing = list.find((h) => h.id === id)
+    if (existing) {
+      if (existing.game.log.length !== game.log.length) {
+        delete existing.review // the game grew since it was reviewed
+        existing.game = game
+        changed = true
+      }
+      if (existing.abandoned !== abandoned) {
+        existing.abandoned = abandoned
+        changed = true
+      }
+      continue
+    }
+    list.push({ id, matchId, matchLength: m.length, number: game.number, savedAt: Date.now(), score: m.score, abandoned, game })
+    changed = true
+  }
+  if (changed) store(list)
+}
+
+/** Keep a finished review with its game. Alternatives' boards are dropped to save space. */
+export function saveReview(id: string, review: GameReview) {
+  const list = loadHistory()
+  const h = list.find((x) => x.id === id)
+  if (!h) return
+  h.review = {
+    ...review,
+    decisions: review.decisions.map((d) => ({ ...d, alternatives: d.alternatives.map(({ position: _p, probs: _q, ...a }) => a) })),
+  }
+  store(list)
+}
+
+export function savedReview(id: string): GameReview | undefined {
+  return loadHistory().find((x) => x.id === id)?.review
+}
+
+export interface HistoryMatch {
+  matchId: string
+  matchLength: number
+  startedAt: number
+  games: HistoryGame[]
+  /** Final score as far as it got. */
+  score: [number, number]
+  abandoned: boolean
+  /** Summary per player over the games that have been reviewed. */
+  reviewed: number
+  summary: [PlayerSummary, PlayerSummary]
+}
+
+/** History grouped by match, newest first. */
+export function historyByMatch(list = loadHistory()): HistoryMatch[] {
+  const byId = new Map<string, HistoryGame[]>()
+  for (const h of list) byId.set(h.matchId, [...(byId.get(h.matchId) ?? []), h])
+  const out: HistoryMatch[] = []
+  for (const [matchId, games] of byId) {
+    games.sort((a, b) => a.number - b.number)
+    const last = games[games.length - 1]
+    const reviews = games.map((x) => x.review).filter((r): r is GameReview => !!r)
+    out.push({
+      matchId,
+      matchLength: last.matchLength,
+      startedAt: games[0].savedAt,
+      games,
+      score: last.score,
+      abandoned: games.some((x) => x.abandoned),
+      reviewed: reviews.length,
+      summary: [combineSummaries(reviews.map((r) => r.summary[0])), combineSummaries(reviews.map((r) => r.summary[1]))],
+    })
+  }
+  return out.sort((a, b) => b.startedAt - a.startedAt)
+}
+
+export function deleteMatch(matchId: string) {
+  store(loadHistory().filter((h) => h.matchId !== matchId))
+}

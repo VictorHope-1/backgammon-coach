@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import './App.css'
 import { BOT, botStep, botToAct } from './bot'
 import { Board, diceFaces } from './components/Board'
-import { Review } from './components/Review'
+import { AccuracyBadge, Review } from './components/Review'
+import { deleteMatch, historyByMatch, loadHistory, matchIdOf, recordMatch, type HistoryMatch } from './history'
 import { engineHealthy } from './engine'
 import {
   abandonMatch,
@@ -40,14 +41,18 @@ export default function App() {
   const [thinking, setThinking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [engineOk, setEngineOk] = useState<boolean | null>(null)
-  const [reviewing, setReviewing] = useState<number | null>(null)
+  const [reviewing, setReviewing] = useState<string | null>(null) // history id
+  const [historyVersion, setHistoryVersion] = useState(0)
 
   useEffect(() => {
     engineHealthy().then(setEngineOk)
   }, [])
 
   useEffect(() => {
-    if (match) localStorage.setItem(SAVE_KEY, JSON.stringify(match))
+    if (match) {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(match))
+      recordMatch(match)
+    }
     else localStorage.removeItem(SAVE_KEY)
   }, [match])
 
@@ -159,17 +164,45 @@ export default function App() {
     return flags
   })()
 
-  if (!match || !g || !shownPos) return <Setup onStart={(n) => setMatch(newMatch(n))} engineOk={engineOk} />
+  const reviewed = reviewing ? loadHistory().find((h) => h.id === reviewing) : undefined
+  if (reviewed) {
+    return (
+      <Review
+        key={reviewed.id}
+        game={reviewed.game}
+        matchLength={reviewed.matchLength}
+        historyId={reviewed.id}
+        subtitle={`${reviewed.matchLength}-point match · ${formatDate(reviewed.savedAt)}`}
+        onClose={() => {
+          setReviewing(null)
+          setHistoryVersion((v) => v + 1)
+        }}
+      />
+    )
+  }
+
+  if (!match || !g || !shownPos)
+    return (
+      <Setup
+        onStart={(n) => setMatch(newMatch(n))}
+        engineOk={engineOk}
+        history={historyByMatch()}
+        historyVersion={historyVersion}
+        onReview={setReviewing}
+        onDelete={(id) => {
+          deleteMatch(id)
+          setHistoryVersion((v) => v + 1)
+        }}
+      />
+    )
 
   const status = noMoves ? 'No legal moves. Your turn passes…' : statusText(match, thinking)
 
   const finishedGames = [...match.games, ...(g.phase === 'gameOver' || g.phase === 'matchOver' ? [g] : [])].filter(
     (x) => x.log.length > 0,
   )
-  const reviewGameState = finishedGames.find((x) => x.number === reviewing)
-  if (reviewGameState) {
-    return <Review game={reviewGameState} matchLength={match.length} onClose={() => setReviewing(null)} />
-  }
+  const gameId = (n: number) => `${matchIdOf(match)}:${n}`
+  const thisMatch = g.phase === 'matchOver' ? historyByMatch().find((h) => h.matchId === matchIdOf(match)) : undefined
 
   return (
     <div className="app">
@@ -211,6 +244,11 @@ export default function App() {
           Pips: you {pipCount(shownPos[0])} · gnubg {pipCount(shownPos[1])}
         </div>
         <div className="status">{status}</div>
+        {thisMatch && thisMatch.reviewed > 0 && (
+          <div className="matchAccuracy">
+            Your match accuracy: <AccuracyBadge s={thisMatch.summary[0]} /> ({thisMatch.reviewed} of {thisMatch.games.length} games reviewed)
+          </div>
+        )}
         {partial.length > 0 && <div className="moveText">{stepsToText(partial)}</div>}
         <div className="buttons">
           {g.phase === 'opening' && <button onClick={() => act((m) => openingRoll(m))}>Roll to start</button>}
@@ -244,14 +282,14 @@ export default function App() {
           )}
           {g.phase === 'gameOver' && <button onClick={() => act(nextGame)}>Next game</button>}
           {g.phase === 'gameOver' && (
-            <button className="secondary" onClick={() => setReviewing(g.number)}>
+            <button className="secondary" onClick={() => setReviewing(gameId(g.number))}>
               Review this game
             </button>
           )}
           {g.phase === 'matchOver' && <button onClick={() => { setReviewing(null); setMatch(null) }}>New match</button>}
           {g.phase === 'matchOver' &&
             finishedGames.map((x) => (
-              <button key={x.number} className="secondary" onClick={() => setReviewing(x.number)}>
+              <button key={x.number} className="secondary" onClick={() => setReviewing(gameId(x.number))}>
                 Review game {x.number}
               </button>
             ))}
@@ -289,7 +327,36 @@ function statusText(m: MatchState, thinking: boolean): string {
   return ''
 }
 
-function Setup({ onStart, engineOk }: { onStart: (n: number) => void; engineOk: boolean | null }) {
+function formatDate(t: number) {
+  return new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
+function matchResult(h: HistoryMatch): string {
+  const [you, bot] = h.score
+  if (h.abandoned) return `Abandoned at ${you}–${bot}`
+  if (you >= h.matchLength) return `You won ${you}–${bot}`
+  if (bot >= h.matchLength) return `gnubg won ${bot}–${you}`
+  return `In progress, ${you}–${bot}`
+}
+
+function gameResult(g: HistoryMatch['games'][number]): string {
+  const r = g.game.result
+  if (!r) return g.abandoned ? 'Abandoned' : 'Unfinished'
+  const who = r.winner === HUMAN ? 'You won' : 'gnubg won'
+  const how = r.dropped ? ', double passed' : r.kind === 3 ? ', backgammon' : r.kind === 2 ? ', gammon' : ''
+  return `${who} ${r.points} pt${r.points > 1 ? 's' : ''}${how}`
+}
+
+interface SetupProps {
+  onStart: (n: number) => void
+  engineOk: boolean | null
+  history: HistoryMatch[]
+  historyVersion: number
+  onReview: (id: string) => void
+  onDelete: (matchId: string) => void
+}
+
+function Setup({ onStart, engineOk, history, onReview, onDelete }: SetupProps) {
   return (
     <div className="app setup">
       <h1>Backgammon Coach</h1>
@@ -302,6 +369,40 @@ function Setup({ onStart, engineOk }: { onStart: (n: number) => void; engineOk: 
         ))}
       </div>
       {engineOk === false && <div className="banner">The engine isn't reachable. Start it with <code>npm run engine</code>.</div>}
+
+      {history.length > 0 && (
+        <section className="history">
+          <h2>Past games</h2>
+          {history.map((h) => (
+            <div key={h.matchId} className="historyMatch">
+              <div className="historyHead">
+                <strong>{h.matchLength}-point match</strong>
+                <span className="muted">{formatDate(h.startedAt)}</span>
+                <span>{matchResult(h)}</span>
+                {h.reviewed > 0 && (
+                  <span className="muted">
+                    <AccuracyBadge s={h.summary[0]} />
+                    {h.reviewed < h.games.length && ` (${h.reviewed} of ${h.games.length} games reviewed)`}
+                  </span>
+                )}
+                <button className="link" onClick={() => window.confirm('Delete this match from your history?') && onDelete(h.matchId)}>
+                  Delete
+                </button>
+              </div>
+              {h.games.map((x) => (
+                <div key={x.id} className="historyGame">
+                  <span>Game {x.number}</span>
+                  <span className="muted">{gameResult(x)}</span>
+                  <span className="muted">{x.review ? <AccuracyBadge s={x.review.summary[0]} /> : 'Not reviewed yet'}</span>
+                  <button className="secondary small" onClick={() => onReview(x.id)}>
+                    {x.review ? 'Open review' : 'Review'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          ))}
+        </section>
+      )}
     </div>
   )
 }
