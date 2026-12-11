@@ -3,6 +3,8 @@ import './App.css'
 import { BOT, botStep, botToAct } from './bot'
 import { Board, diceFaces } from './components/Board'
 import { AccuracyBadge, Review } from './components/Review'
+import { Alert, AppBar, Icon, useConfirm } from './components/ui'
+import { accuracy, combineSummaries, performanceRating, ratingName } from './game/review'
 import { deleteMatch, historyByMatch, loadHistory, matchIdOf, recordMatch, type HistoryMatch } from './history'
 import { engineHealthy } from './engine'
 import {
@@ -21,21 +23,30 @@ import {
 } from './game/match'
 import { applyStep, legalSequences, pipCount, stepsToText, type Step } from './game/rules'
 
-const SAVE_KEY = 'bg-coach-match'
+const BASE_SAVE_KEY = 'bg-coach-match'
 const HUMAN = 0 as const
 const NO_MOVE_PAUSE_MS = 1500
+const ENGINE_DOWN = import.meta.env.DEV
+  ? "The analysis engine isn't reachable, so gnubg can't play or review games. Start the engine, then reload this page."
+  : "The analysis engine isn't reachable right now, so gnubg can't play or review games. Try again in a minute."
 
-function load(): MatchState | null {
+function load(saveKey: string): MatchState | null {
   try {
-    const s = localStorage.getItem(SAVE_KEY)
+    const s = localStorage.getItem(saveKey)
     return s ? (JSON.parse(s) as MatchState) : null
   } catch {
     return null
   }
 }
 
-export default function App() {
-  const [match, setMatch] = useState<MatchState | null>(load)
+interface AppProps {
+  /** Signed-in player on the hosted app; null when running locally. */
+  user: string | null
+}
+
+export default function App({ user }: AppProps) {
+  const SAVE_KEY = user ? `${BASE_SAVE_KEY}:${user}` : BASE_SAVE_KEY
+  const [match, setMatch] = useState<MatchState | null>(() => load(SAVE_KEY))
   const [partial, setPartial] = useState<Step[]>([])
   const [selected, setSelected] = useState<number | null>(null)
   const [thinking, setThinking] = useState(false)
@@ -43,6 +54,7 @@ export default function App() {
   const [engineOk, setEngineOk] = useState<boolean | null>(null)
   const [reviewing, setReviewing] = useState<string | null>(null) // history id
   const [historyVersion, setHistoryVersion] = useState(0)
+  const [dialog, ask] = useConfirm()
 
   useEffect(() => {
     engineHealthy().then(setEngineOk)
@@ -54,7 +66,7 @@ export default function App() {
       recordMatch(match)
     }
     else localStorage.removeItem(SAVE_KEY)
-  }, [match])
+  }, [match, SAVE_KEY])
 
   // Let the bot act whenever it's its turn.
   useEffect(() => {
@@ -167,176 +179,314 @@ export default function App() {
   const reviewed = reviewing ? loadHistory().find((h) => h.id === reviewing) : undefined
   if (reviewed) {
     return (
-      <Review
-        key={reviewed.id}
-        game={reviewed.game}
-        matchLength={reviewed.matchLength}
-        historyId={reviewed.id}
-        subtitle={`${reviewed.matchLength}-point match · ${formatDate(reviewed.savedAt)}`}
-        onClose={() => {
-          setReviewing(null)
-          setHistoryVersion((v) => v + 1)
-        }}
-      />
+      <>
+        <Review
+          key={reviewed.id}
+          game={reviewed.game}
+          matchLength={reviewed.matchLength}
+          historyId={reviewed.id}
+          engineOk={engineOk}
+          subtitle={`${reviewed.matchLength}-point match · ${formatDate(reviewed.savedAt)}`}
+          onClose={() => {
+            setReviewing(null)
+            setHistoryVersion((v) => v + 1)
+          }}
+        />
+        {dialog}
+      </>
     )
   }
 
   if (!match || !g || !shownPos)
     return (
-      <Setup
-        onStart={(n) => setMatch(newMatch(n))}
-        engineOk={engineOk}
-        history={historyByMatch()}
-        historyVersion={historyVersion}
-        onReview={setReviewing}
-        onDelete={(id) => {
-          deleteMatch(id)
-          setHistoryVersion((v) => v + 1)
-        }}
-      />
+      <>
+        <Home
+          onStart={(n) => setMatch(newMatch(n))}
+          engineOk={engineOk}
+          history={historyByMatch()}
+          historyVersion={historyVersion}
+          onReview={setReviewing}
+          onDelete={async (id) => {
+            const ok = await ask({
+              title: 'Delete this match?',
+              body: 'Its games and reviews will be removed from your history. This cannot be undone.',
+              confirmText: 'Delete match',
+              danger: true,
+            })
+            if (!ok) return
+            deleteMatch(id)
+            setHistoryVersion((v) => v + 1)
+          }}
+        />
+        {dialog}
+      </>
     )
 
-  const status = noMoves ? 'No legal moves. Your turn passes…' : statusText(match, thinking)
+  const [statusTitle, statusHint] = noMoves ? ['No legal moves', 'Your turn passes automatically…'] : statusText(match, thinking)
 
   const finishedGames = [...match.games, ...(g.phase === 'gameOver' || g.phase === 'matchOver' ? [g] : [])].filter(
     (x) => x.log.length > 0,
   )
   const gameId = (n: number) => `${matchIdOf(match)}:${n}`
   const thisMatch = g.phase === 'matchOver' ? historyByMatch().find((h) => h.matchId === matchIdOf(match)) : undefined
+  const live = g.phase !== 'opening' && g.phase !== 'gameOver' && g.phase !== 'matchOver'
+  const onAbandon = async () => {
+    const ok = await ask({
+      title: 'Abandon this match?',
+      body: 'The match ends now. Every game played so far, including this one, stays in your history and can still be reviewed.',
+      confirmText: 'Abandon match',
+      danger: true,
+    })
+    if (!ok) return
+    setMatch((cur) => (cur && cur.game.phase !== 'matchOver' ? abandonMatch(cur) : cur))
+    resetMove()
+  }
 
   return (
-    <div className="app">
-      <header>
-        <h1>Backgammon Coach</h1>
-        <div className="score">
-          <span className="you">You {match.score[0]}</span>
-          <span className="sep">–</span>
-          <span className="bot">{match.score[1]} gnubg</span>
-          <span className="len">
-            Match to {match.length}
-            {g.crawford ? ' · Crawford game' : ''}
-          </span>
-        </div>
-      </header>
-
-      {engineOk === false && <div className="banner">The engine isn't reachable. Start it with <code>npm run engine</code>.</div>}
-      {error && (
-        <div className="banner">
-          {error} <button onClick={() => setError(null)}>Retry</button>
-        </div>
-      )}
-
-      <Board
-        pos={shownPos}
-        dice={g.dice}
-        usedFlags={usedFlags}
-        diceOwner={g.dice ? g.turn : null}
-        cube={g.cube}
-        sources={humanMoving && !complete ? sources : new Set()}
-        selected={selected}
-        targets={new Set(targetMap.keys())}
-        onSource={onSource}
-        onTarget={onTarget}
+    <div className="shell">
+      <AppBar
+        engineOk={engineOk}
+        crumbs={
+          <>
+            <strong>{match.length}-point match</strong>
+            <span>Game {g.number}</span>
+            {g.crawford && <span className="badge neutral">Crawford</span>}
+          </>
+        }
       />
-
-      <div className="panel">
-        <div className="pips">
-          Pips: you {pipCount(shownPos[0])} · gnubg {pipCount(shownPos[1])}
-        </div>
-        <div className="status">{status}</div>
-        {thisMatch && thisMatch.reviewed > 0 && (
-          <div className="matchAccuracy">
-            Your match accuracy: <AccuracyBadge s={thisMatch.summary[0]} /> ({thisMatch.reviewed} of {thisMatch.games.length} games reviewed)
+      <main className="page play">
+        <section className="boardCol">
+          {engineOk === false && <EngineOffline />}
+          {error && (
+            <Alert tone="danger">
+              <span>{error}</span>
+              <button className="btn sm secondary" onClick={() => setError(null)}>
+                Retry
+              </button>
+            </Alert>
+          )}
+          <div className="boardFrame">
+            <Board
+              pos={shownPos}
+              dice={g.dice}
+              usedFlags={usedFlags}
+              diceOwner={g.dice ? g.turn : null}
+              cube={g.cube}
+              sources={humanMoving && !complete ? sources : new Set()}
+              selected={selected}
+              targets={new Set(targetMap.keys())}
+              onSource={onSource}
+              onTarget={onTarget}
+            />
           </div>
-        )}
-        {partial.length > 0 && <div className="moveText">{stepsToText(partial)}</div>}
-        <div className="buttons">
-          {g.phase === 'opening' && <button onClick={() => act((m) => openingRoll(m))}>Roll to start</button>}
-          {g.phase === 'preRoll' && g.turn === HUMAN && (
-            <>
-              <button onClick={() => act((m) => roll(m))}>Roll</button>
-              {canDouble(match) && (
-                <button className="secondary" onClick={() => act(double)}>
-                  Double to {g.cube.value * 2}
+        </section>
+
+        <aside className="sidebar">
+          <PlayerCard
+            player={1}
+            name="gnubg"
+            meta={`GNU Backgammon · ${pipCount(shownPos[1])} pips`}
+            score={match.score[1]}
+            active={live && g.turn === BOT}
+            thinking={thinking}
+          />
+
+          <div className="card control">
+            <div>
+              <div className="eyebrow">{live ? (g.turn === HUMAN ? 'Your move' : 'Opponent') : 'Match'}</div>
+              <div className="statusText">{statusTitle}</div>
+            </div>
+            {statusHint && <div className="statusHint">{statusHint}</div>}
+            {partial.length > 0 && <div className="moveText">{stepsToText(partial)}</div>}
+            {thisMatch && thisMatch.reviewed > 0 && (
+              <div className="matchAccuracy">
+                <span className="eyebrow">Your match accuracy</span>
+                <AccuracyBadge s={thisMatch.summary[0]} />
+                <span className="muted">
+                  {thisMatch.reviewed} of {thisMatch.games.length} games reviewed
+                </span>
+              </div>
+            )}
+
+            {g.phase === 'opening' && (
+              <button className="btn primary lg block" onClick={() => act((m) => openingRoll(m))}>
+                Roll to start
+              </button>
+            )}
+            {g.phase === 'preRoll' && g.turn === HUMAN && (
+              <div className="btnRow">
+                <button className="btn primary lg" onClick={() => act((m) => roll(m))}>
+                  Roll dice
                 </button>
-              )}
-            </>
-          )}
-          {g.phase === 'doubled' && g.turn === BOT && (
-            <>
-              <button onClick={() => act(take)}>Take</button>
-              <button className="secondary" onClick={() => act(drop)}>
-                Pass
-              </button>
-            </>
-          )}
-          {humanMoving && !noMoves && (
-            <>
-              <button disabled={!complete} onClick={confirm}>
-                Confirm move
-              </button>
-              <button className="secondary" disabled={partial.length === 0} onClick={resetMove}>
-                Undo
-              </button>
-            </>
-          )}
-          {g.phase === 'gameOver' && <button onClick={() => act(nextGame)}>Next game</button>}
-          {g.phase === 'gameOver' && (
-            <button className="secondary" onClick={() => setReviewing(gameId(g.number))}>
-              Review this game
-            </button>
-          )}
-          {g.phase === 'matchOver' && <button onClick={() => { setReviewing(null); setMatch(null) }}>New match</button>}
-          {g.phase === 'matchOver' &&
-            finishedGames.map((x) => (
-              <button key={x.number} className="secondary" onClick={() => setReviewing(gameId(x.number))}>
-                Review game {x.number}
-              </button>
-            ))}
+                {canDouble(match) && (
+                  <button className="btn secondary lg" onClick={() => act(double)}>
+                    Double to {g.cube.value * 2}
+                  </button>
+                )}
+              </div>
+            )}
+            {g.phase === 'doubled' && g.turn === BOT && (
+              <div className="btnRow">
+                <button className="btn primary lg" onClick={() => act(take)}>
+                  Take
+                </button>
+                <button className="btn secondary lg" onClick={() => act(drop)}>
+                  Pass
+                </button>
+              </div>
+            )}
+            {humanMoving && !noMoves && (
+              <div className="btnRow">
+                <button className="btn primary lg" disabled={!complete} onClick={confirm}>
+                  Confirm move
+                </button>
+                <button className="btn secondary lg" disabled={partial.length === 0} onClick={resetMove}>
+                  Undo
+                </button>
+              </div>
+            )}
+            {g.phase === 'gameOver' && (
+              <div className="btnRow">
+                <button className="btn primary lg" onClick={() => act(nextGame)}>
+                  Next game
+                </button>
+                <button className="btn secondary lg" onClick={() => setReviewing(gameId(g.number))}>
+                  <Icon name="chart" /> Review
+                </button>
+              </div>
+            )}
+            {g.phase === 'matchOver' && (
+              <>
+                <button
+                  className="btn primary lg block"
+                  onClick={() => {
+                    setReviewing(null)
+                    setMatch(null)
+                  }}
+                >
+                  New match
+                </button>
+                {finishedGames.length > 0 && (
+                  <div className="reviewLinks">
+                    <span className="eyebrow">Game reviews</span>
+                    {finishedGames.map((x) => (
+                      <button key={x.number} className="btn secondary block" onClick={() => setReviewing(gameId(x.number))}>
+                        <Icon name="chart" /> Review game {x.number}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          <PlayerCard
+            player={0}
+            name="You"
+            meta={`${pipCount(shownPos[0])} pips`}
+            score={match.score[0]}
+            active={live && g.turn === HUMAN}
+          />
+
+          <div className="card matchInfo">
+            <span>
+              <strong>{match.length}-point match</strong> · first to {match.length}
+            </span>
+            <span>Cube {g.cube.value === 1 ? 'centred' : `${g.cube.value} · ${g.cube.owner === HUMAN ? 'yours' : 'gnubg'}`}</span>
+          </div>
+
           {g.phase !== 'matchOver' && (
-            <button className="link" onClick={() => confirmAbandon() && act(abandonMatch)}>
-              Abandon match
-            </button>
+            <div className="sidebarFooter">
+              <button className="btn ghost sm" onClick={onAbandon}>
+                <Icon name="flag" /> Abandon match
+              </button>
+            </div>
           )}
+        </aside>
+      </main>
+      {dialog}
+    </div>
+  )
+}
+
+function EngineOffline() {
+  return (
+    <Alert tone="warn">
+      <span>
+        {ENGINE_DOWN}
+      </span>
+    </Alert>
+  )
+}
+
+function PlayerCard({
+  player,
+  name,
+  meta,
+  score,
+  active,
+  thinking,
+}: {
+  player: 0 | 1
+  name: string
+  meta: string
+  score: number
+  active: boolean
+  thinking?: boolean
+}) {
+  return (
+    <div className={`card player${active ? ' active' : ''}`}>
+      <div className={`avatar p${player}`} />
+      <div className="playerInfo">
+        <div className="playerName">
+          {name}
+          {active && thinking && (
+            <span className="thinking" aria-label="thinking">
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
+          {active && !thinking && <span className="badge dot won">To play</span>}
         </div>
+        <div className="playerMeta">{meta}</div>
+      </div>
+      <div className="playerScore" title="Match score">
+        {score}
       </div>
     </div>
   )
 }
 
-function confirmAbandon() {
-  return window.confirm('Abandon this match?')
-}
-
-function statusText(m: MatchState, thinking: boolean): string {
+function statusText(m: MatchState, thinking: boolean): [string, string] {
   const g = m.game
-  if (g.phase === 'matchOver' && m.abandoned) return 'Match abandoned. You can still review the games played.'
-  if (g.phase === 'matchOver') return m.winner === HUMAN ? 'You won the match!' : 'gnubg won the match.'
+  if (g.phase === 'matchOver' && m.abandoned) return ['Match abandoned', 'You can still review every game played.']
+  if (g.phase === 'matchOver') return m.winner === HUMAN ? ['You won the match!', `Final score ${m.score[0]}–${m.score[1]}.`] : ['gnubg won the match', `Final score ${m.score[0]}–${m.score[1]}.`]
   if (g.phase === 'gameOver' && g.result) {
     const who = g.result.winner === HUMAN ? 'You win' : 'gnubg wins'
-    const how = g.result.dropped ? ' (double passed)' : g.result.kind === 3 ? ' with a backgammon' : g.result.kind === 2 ? ' with a gammon' : ''
-    return `${who} ${g.result.points} point${g.result.points > 1 ? 's' : ''}${how}.`
+    const how = g.result.dropped ? 'Double passed.' : g.result.kind === 3 ? 'Backgammon.' : g.result.kind === 2 ? 'Gammon.' : ''
+    return [`${who} ${g.result.points} point${g.result.points > 1 ? 's' : ''}`, how]
   }
-  if (g.phase === 'opening') return `Game ${g.number}. Roll to see who starts.`
-  if (thinking) return g.phase === 'doubled' ? 'gnubg is considering your double…' : 'gnubg is thinking…'
-  if (g.phase === 'doubled') return g.turn === BOT ? `gnubg doubles to ${g.cube.value * 2}. Take or pass?` : ''
+  if (g.phase === 'opening') return [`Game ${g.number}`, 'Roll one die each to see who starts.']
+  if (thinking) return g.phase === 'doubled' ? ['gnubg is considering your double…', ''] : ['gnubg is thinking…', '']
+  if (g.phase === 'doubled') return g.turn === BOT ? [`gnubg doubles to ${g.cube.value * 2}`, 'Take and play on for double stakes, or pass and concede the game.'] : ['', '']
   if (g.turn === HUMAN) {
-    if (g.phase === 'preRoll') return 'Your turn.'
-    if (g.phase === 'moving') return 'Click a checker, then where to move it.'
+    if (g.phase === 'preRoll') return ['Your turn', canDouble(m) ? 'Roll the dice, or offer a double first.' : 'Roll the dice.']
+    if (g.phase === 'moving') return ['Make your move', 'Click a highlighted checker, then a green marker to move it.']
   }
-  return ''
+  return ['', '']
 }
 
 function formatDate(t: number) {
   return new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
-function matchResult(h: HistoryMatch): string {
+function matchOutcome(h: HistoryMatch): { text: string; tone: 'won' | 'lost' | 'neutral' } {
   const [you, bot] = h.score
-  if (h.abandoned) return `Abandoned at ${you}–${bot}`
-  if (you >= h.matchLength) return `You won ${you}–${bot}`
-  if (bot >= h.matchLength) return `gnubg won ${bot}–${you}`
-  return `In progress, ${you}–${bot}`
+  if (h.abandoned) return { text: 'Abandoned', tone: 'neutral' }
+  if (you >= h.matchLength) return { text: 'Won', tone: 'won' }
+  if (bot >= h.matchLength) return { text: 'Lost', tone: 'lost' }
+  return { text: 'In progress', tone: 'neutral' }
 }
 
 function gameResult(g: HistoryMatch['games'][number]): string {
@@ -347,7 +497,14 @@ function gameResult(g: HistoryMatch['games'][number]): string {
   return `${who} ${r.points} pt${r.points > 1 ? 's' : ''}${how}`
 }
 
-interface SetupProps {
+const LENGTHS: { n: number; name: string; hint: string }[] = [
+  { n: 1, name: 'Single game', hint: 'About 5 minutes' },
+  { n: 3, name: 'Short match', hint: 'About 15 minutes' },
+  { n: 5, name: 'Standard match', hint: 'About 25 minutes' },
+  { n: 7, name: 'Long match', hint: 'About 40 minutes' },
+]
+
+interface HomeProps {
   onStart: (n: number) => void
   engineOk: boolean | null
   history: HistoryMatch[]
@@ -356,53 +513,171 @@ interface SetupProps {
   onDelete: (matchId: string) => void
 }
 
-function Setup({ onStart, engineOk, history, onReview, onDelete }: SetupProps) {
-  return (
-    <div className="app setup">
-      <h1>Backgammon Coach</h1>
-      <p>Play a match against GNU Backgammon.</p>
-      <div className="buttons">
-        {[1, 3, 5, 7].map((n) => (
-          <button key={n} onClick={() => onStart(n)}>
-            {n}-point match
-          </button>
-        ))}
-      </div>
-      {engineOk === false && <div className="banner">The engine isn't reachable. Start it with <code>npm run engine</code>.</div>}
+function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
+  const [length, setLength] = useState(5)
+  const won = history.filter((h) => !h.abandoned && h.score[0] >= h.matchLength).length
+  const lost = history.filter((h) => !h.abandoned && h.score[1] >= h.matchLength).length
+  const allReviews = history.flatMap((h) => h.games.flatMap((x) => (x.review ? [x.review.summary[0]] : [])))
+  const overall = combineSummaries(allReviews)
 
-      {history.length > 0 && (
-        <section className="history">
-          <h2>Past games</h2>
-          {history.map((h) => (
-            <div key={h.matchId} className="historyMatch">
-              <div className="historyHead">
-                <strong>{h.matchLength}-point match</strong>
-                <span className="muted">{formatDate(h.startedAt)}</span>
-                <span>{matchResult(h)}</span>
-                {h.reviewed > 0 && (
-                  <span className="muted">
-                    <AccuracyBadge s={h.summary[0]} />
-                    {h.reviewed < h.games.length && ` (${h.reviewed} of ${h.games.length} games reviewed)`}
+  return (
+    <div className="shell">
+      <AppBar engineOk={engineOk} />
+      <main className="page home">
+        <div className="homeMain">
+          {engineOk === false && <EngineOffline />}
+          <section className="card hero">
+            <div className="eyebrow">New match</div>
+            <h1>Play GNU Backgammon. Learn from every move.</h1>
+            <p>
+              Play a match against one of the strongest backgammon engines, then get every checker play and cube decision
+              graded, with plain-English explanations of what you missed.
+            </p>
+            <div className="lengthPicker" role="radiogroup" aria-label="Match length">
+              {LENGTHS.map((o) => (
+                <button
+                  key={o.n}
+                  role="radio"
+                  aria-checked={length === o.n}
+                  className={`lengthOption${length === o.n ? ' selected' : ''}`}
+                  onClick={() => setLength(o.n)}
+                  onDoubleClick={() => onStart(o.n)}
+                >
+                  <span className="big">{o.n}</span>
+                  <span className="name">{o.n === 1 ? '1 point' : `${o.n} points`}</span>
+                  <span className="hint">
+                    {o.name} · {o.hint}
                   </span>
-                )}
-                <button className="link" onClick={() => window.confirm('Delete this match from your history?') && onDelete(h.matchId)}>
-                  Delete
                 </button>
-              </div>
-              {h.games.map((x) => (
-                <div key={x.id} className="historyGame">
-                  <span>Game {x.number}</span>
-                  <span className="muted">{gameResult(x)}</span>
-                  <span className="muted">{x.review ? <AccuracyBadge s={x.review.summary[0]} /> : 'Not reviewed yet'}</span>
-                  <button className="secondary small" onClick={() => onReview(x.id)}>
-                    {x.review ? 'Open review' : 'Review'}
-                  </button>
-                </div>
               ))}
             </div>
-          ))}
-        </section>
-      )}
+            <div className="heroActions">
+              <button className="btn primary lg" onClick={() => onStart(length)} disabled={engineOk === false}>
+                <Icon name="play" /> Start {length}-point match
+              </button>
+              <span className="muted">Doubling cube and Crawford rule included.</span>
+            </div>
+          </section>
+
+          <section className="stats">
+            <div className="card stat">
+              <div className="eyebrow">Matches</div>
+              <div className="value">{history.length}</div>
+              <div className="sub">played</div>
+            </div>
+            <div className="card stat">
+              <div className="eyebrow">Record</div>
+              <div className="value">
+                {won}–{lost}
+              </div>
+              <div className="sub">won–lost</div>
+            </div>
+            <div className="card stat">
+              <div className="eyebrow">Accuracy</div>
+              <div className="value">{overall.decisions ? accuracy(overall).toFixed(1) : '–'}</div>
+              <div className="sub">{overall.decisions ? ratingName(performanceRating(overall)) : 'Review a game to see it'}</div>
+            </div>
+            <div className="card stat">
+              <div className="eyebrow">Reviewed</div>
+              <div className="value">{allReviews.length}</div>
+              <div className="sub">games analysed</div>
+            </div>
+          </section>
+
+          <section className="card">
+            <div className="cardHead">
+              <h2>Match history</h2>
+              <span className="muted">{history.length} {history.length === 1 ? 'match' : 'matches'}</span>
+            </div>
+            {history.length === 0 ? (
+              <div className="empty">
+                <strong>No matches yet</strong>
+                Finished and abandoned games appear here, ready to review.
+              </div>
+            ) : (
+              <div className="historyList">
+                {history.map((h) => {
+                  const o = matchOutcome(h)
+                  return (
+                    <div key={h.matchId} className="historyMatch">
+                      <div className="historyHead">
+                        <div>
+                          <div className="title">{h.matchLength}-point match</div>
+                          <div className="date">{formatDate(h.startedAt)}</div>
+                        </div>
+                        <div>
+                          <span className={`badge dot ${o.tone}`}>{o.text}</span>{' '}
+                          <span className="muted tabular">
+                            {h.score[0]}–{h.score[1]}
+                          </span>
+                        </div>
+                        <div>
+                          {h.reviewed > 0 ? (
+                            <AccuracyBadge s={h.summary[0]} />
+                          ) : (
+                            <span className="muted">Not reviewed</span>
+                          )}
+                        </div>
+                        <button className="btn ghost sm icon" title="Delete match" aria-label="Delete match" onClick={() => onDelete(h.matchId)}>
+                          <Icon name="trash" />
+                        </button>
+                      </div>
+                      <div className="historyGames">
+                        {h.games.map((x) => (
+                          <div key={x.id} className="historyGame">
+                            <span className="gname">Game {x.number}</span>
+                            <span className="muted">{gameResult(x)}</span>
+                            <span>{x.review ? <AccuracyBadge s={x.review.summary[0]} /> : <span className="muted">Not reviewed yet</span>}</span>
+                            <button className={`btn sm ${x.review ? 'secondary' : 'primary'}`} onClick={() => onReview(x.id)}>
+                              {x.review ? 'Open review' : 'Review'}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+
+        <aside className="card howItWorks">
+          <div className="eyebrow">How coaching works</div>
+          <ol>
+            <li>
+              <span className="stepNum">1</span>
+              <div>
+                <strong>Play a match</strong>
+                <span>gnubg plays at full strength, with the doubling cube.</span>
+              </div>
+            </li>
+            <li>
+              <span className="stepNum">2</span>
+              <div>
+                <strong>Review each game</strong>
+                <span>Every checker play and cube decision is analysed at 2-ply.</span>
+              </div>
+            </li>
+            <li>
+              <span className="stepNum">3</span>
+              <div>
+                <strong>Learn from the mistakes</strong>
+                <span>Step through your errors, compare with the best move and read why.</span>
+              </div>
+            </li>
+          </ol>
+          <div className="divider" />
+          <div className="eyebrow">Move grades</div>
+          <div className="legend">
+            <span className="badge best">Best</span>
+            <span className="badge good">Good</span>
+            <span className="badge inaccuracy">Inaccuracy</span>
+            <span className="badge mistake">Mistake</span>
+            <span className="badge blunder">Blunder</span>
+          </div>
+        </aside>
+      </main>
     </div>
   )
 }

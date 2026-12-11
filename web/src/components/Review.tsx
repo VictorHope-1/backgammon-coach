@@ -1,11 +1,12 @@
 // Post-game review screen: step through every decision with gnubg's verdict.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { GameState } from '../game/match'
 import { explain } from '../game/explain'
 import { accuracy, performanceRating, ratingName, reviewGame, type GameReview, type Label, type PlayerSummary, type ReviewedDecision } from '../game/review'
 import { savedReview, saveReview } from '../history'
 import type { Player } from '../game/rules'
 import { Board } from './Board'
+import { Alert, AppBar, Icon } from './ui'
 
 const NAMES: [string, string] = ['You', 'gnubg']
 const LABEL_TEXT: Record<Label | 'forced', string> = {
@@ -32,10 +33,11 @@ interface Props {
   historyId?: string
   /** Shown under the title, e.g. "5-point match, 11 Dec". */
   subtitle?: string
+  engineOk?: boolean | null
   onClose: () => void
 }
 
-export function Review({ game, matchLength, historyId, subtitle, onClose }: Props) {
+export function Review({ game, matchLength, historyId, subtitle, engineOk = null, onClose }: Props) {
   const key = cacheKey(game, matchLength)
   const [review, setReview] = useState<GameReview | null>(() => cache.get(key) ?? (historyId ? savedReview(historyId) : undefined) ?? null)
   const [progress, setProgress] = useState<[number, number]>([0, 0])
@@ -43,6 +45,7 @@ export function Review({ game, matchLength, historyId, subtitle, onClose }: Prop
   const [i, setI] = useState(0)
   const [view, setView] = useState<View>('before')
   const [attempt, setAttempt] = useState(0)
+  const listRef = useRef<HTMLOListElement>(null)
 
   useEffect(() => {
     if (cache.has(key) || (historyId && savedReview(historyId))) return
@@ -57,7 +60,7 @@ export function Review({ game, matchLength, historyId, subtitle, onClose }: Prop
     return () => {
       cancelled = true
     }
-    }, [key, game, matchLength, attempt, historyId])
+  }, [key, game, matchLength, attempt, historyId])
 
   const decisions = review?.decisions ?? []
   const d: ReviewedDecision | undefined = decisions[i]
@@ -67,10 +70,11 @@ export function Review({ game, matchLength, historyId, subtitle, onClose }: Prop
     setI(n)
     setView('before')
   }
-  const nextBad = (dir: 1 | -1) => {
+  const findBad = (dir: 1 | -1) => {
     for (let n = i + dir; n >= 0 && n < decisions.length; n += dir) {
-      if (decisions[n].player === 0 && BAD.has(decisions[n].label)) return go(n)
+      if (decisions[n].player === 0 && BAD.has(decisions[n].label)) return n
     }
+    return -1
   }
 
   useEffect(() => {
@@ -83,16 +87,55 @@ export function Review({ game, matchLength, historyId, subtitle, onClose }: Prop
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  // keep the current decision visible in the list
+  useEffect(() => {
+    // scroll only the list itself, never the page
+    const list = listRef.current
+    const row = list?.querySelector<HTMLElement>('.current')
+    if (!list || !row) return
+    const top = row.offsetTop - list.offsetTop
+    if (top < list.scrollTop) list.scrollTop = top - 6
+    else if (top + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + row.offsetHeight - list.clientHeight + 6
+  }, [i])
+
+  const header = (
+    <AppBar
+      engineOk={engineOk}
+      crumbs={
+        <>
+          <strong>Game {game.number} review</strong>
+          {subtitle && <span>{subtitle}</span>}
+        </>
+      }
+      actions={
+        <button className="btn ghost sm" onClick={onClose}>
+          <Icon name="back" /> Back
+        </button>
+      }
+    />
+  )
+
   if (error) {
     return (
-      <div className="app">
-        <ReviewHeader game={game} subtitle={subtitle} onClose={onClose} />
-        <div className="banner">
-          The review couldn't finish: {error} <button onClick={() => {
-            setError(null)
-            setAttempt(attempt + 1)
-          }}>Try again</button>
-        </div>
+      <div className="shell">
+        {header}
+        <main className="page">
+          <div className="card loadingCard">
+            <h2>The review couldn't finish</h2>
+            <Alert tone="danger">
+              <span>{error}</span>
+            </Alert>
+            <button
+              className="btn primary"
+              onClick={() => {
+                setError(null)
+                setAttempt(attempt + 1)
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        </main>
       </div>
     )
   }
@@ -100,21 +143,37 @@ export function Review({ game, matchLength, historyId, subtitle, onClose }: Prop
   if (!review) {
     const [done, total] = progress
     return (
-      <div className="app">
-        <ReviewHeader game={game} subtitle={subtitle} onClose={onClose} />
-        <div className="reviewLoading">
-          <p>gnubg is analysing the game… {total > 0 && `${done} of ${total} decisions`}</p>
-          <progress max={total || 1} value={done} />
-        </div>
+      <div className="shell">
+        {header}
+        <main className="page">
+          <div className="card loadingCard">
+            <div className="spinner" />
+            <h2>Analysing your game</h2>
+            <p className="muted" style={{ margin: 0 }}>
+              gnubg is checking every decision. {total > 0 && `${done} of ${total} done.`}
+            </p>
+            <div className="progress">
+              <span style={{ width: `${total ? (100 * done) / total : 4}%` }} />
+            </div>
+          </div>
+        </main>
       </div>
     )
   }
 
   if (!d) {
     return (
-      <div className="app">
-        <ReviewHeader game={game} subtitle={subtitle} onClose={onClose} />
-        <p>There were no decisions to review in this game.</p>
+      <div className="shell">
+        {header}
+        <main className="page">
+          <div className="card loadingCard">
+            <h2>Nothing to review</h2>
+            <p className="muted">There were no decisions in this game.</p>
+            <button className="btn secondary" onClick={onClose}>
+              Back
+            </button>
+          </div>
+        </main>
       </div>
     )
   }
@@ -122,35 +181,79 @@ export function Review({ game, matchLength, historyId, subtitle, onClose }: Prop
   const shown = view === 'played' && d.playedPosition ? d.playedPosition : view === 'best' && d.bestPosition ? d.bestPosition : d.position
   const isMove = d.kind === 'move'
   const notes = explain(d)
+  const prevBad = findBad(-1)
+  const nextBad = findBad(1)
+  const canCompare = isMove && d.label !== 'forced'
 
   return (
-    <div className="app">
-      <ReviewHeader game={game} subtitle={subtitle} onClose={onClose} />
-      <Summary review={review} />
+    <div className="shell">
+      {header}
+      <main className="page reviewPage">
+        <section className="boardCol">
+          <div className="boardFrame">
+            <Board
+              pos={shown}
+              dice={view === 'before' ? (d.dice ?? null) : null}
+              usedFlags={[]}
+              diceOwner={d.player}
+              cube={d.cube}
+              sources={new Set()}
+              selected={null}
+              targets={new Set()}
+              onSource={() => {}}
+              onTarget={() => {}}
+            />
+          </div>
+          <div className="reviewToolbar boardFrame">
+            <div className="segmented" role="tablist" aria-label="Board view">
+              <button className={view === 'before' ? 'on' : ''} onClick={() => setView('before')}>
+                Position
+              </button>
+              <button className={view === 'played' ? 'on' : ''} onClick={() => setView('played')} disabled={!canCompare}>
+                Move played
+              </button>
+              <button className={view === 'best' ? 'on' : ''} onClick={() => setView('best')} disabled={!canCompare || d.label === 'best'}>
+                Best move
+              </button>
+            </div>
+            <div className="stepper">
+              <button className="btn secondary sm" onClick={() => go(prevBad)} disabled={prevBad < 0} title="Your previous error">
+                Prev error
+              </button>
+              <button className="btn secondary sm icon" onClick={() => go(i - 1)} disabled={i === 0} aria-label="Previous decision" title="Previous (←)">
+                <Icon name="prev" />
+              </button>
+              <span className="pos">
+                {i + 1} / {decisions.length}
+              </span>
+              <button
+                className="btn secondary sm icon"
+                onClick={() => go(i + 1)}
+                disabled={i === decisions.length - 1}
+                aria-label="Next decision"
+                title="Next (→)"
+              >
+                <Icon name="next" />
+              </button>
+              <button className="btn secondary sm" onClick={() => go(nextBad)} disabled={nextBad < 0} title="Your next error">
+                Next error
+              </button>
+            </div>
+          </div>
+        </section>
 
-      <div className="reviewBody">
-        <div className="reviewBoard">
-          <Board
-            pos={shown}
-            dice={view === 'before' ? (d.dice ?? null) : null}
-            usedFlags={[]}
-            diceOwner={d.player}
-            cube={d.cube}
-            sources={new Set()}
-            selected={null}
-            targets={new Set()}
-            onSource={() => {}}
-            onTarget={() => {}}
-          />
+        <aside className="reviewSide">
+          <Summary review={review} />
 
-          <div className="verdict">
+          <div className="card verdict">
             <div className="verdictHead">
               <span className={`badge ${d.label}`}>{LABEL_TEXT[d.label]}</span>
-              <span>{describe(d)}</span>
+              <span className="verdictTitle">{describe(d)}</span>
             </div>
             {d.label !== 'forced' && d.label !== 'best' && (
-              <div>
-                Best was <strong>{d.best}</strong>. {d.player === 0 ? 'You' : 'gnubg'} lost {d.loss.toFixed(3)} in equity.
+              <div className="verdictLoss">
+                Best was <strong>{d.best}</strong>. {d.player === 0 ? 'You' : 'gnubg'} lost{' '}
+                <strong>{d.loss.toFixed(3)}</strong> equity.
               </div>
             )}
             {notes.length > 0 && (
@@ -160,104 +263,99 @@ export function Review({ game, matchLength, historyId, subtitle, onClose }: Prop
                 ))}
               </ul>
             )}
-            {isMove && d.label !== 'forced' && (
-              <div className="buttons">
-                <button className={view === 'before' ? '' : 'secondary'} onClick={() => setView('before')}>
-                  Before
-                </button>
-                <button className={view === 'played' ? '' : 'secondary'} onClick={() => setView('played')}>
-                  Move played
-                </button>
-                {d.label !== 'best' && (
-                  <button className={view === 'best' ? '' : 'secondary'} onClick={() => setView('best')}>
-                    Best move
-                  </button>
-                )}
-              </div>
-            )}
             {d.alternatives.length > 1 && (
               <table className="alts">
-                {!isMove && (
-                  <thead>
-                    <tr>
-                      <th>{d.kind === 'cube' ? 'Cube action' : 'Response'}</th>
-                      <th className="num">Equity for {d.player === 0 ? 'you' : 'gnubg'}</th>
-                    </tr>
-                  </thead>
-                )}
+                <thead>
+                  <tr>
+                    <th>{isMove ? 'Candidate moves' : d.kind === 'cube' ? 'Cube action' : 'Response'}</th>
+                    <th className="num">{isMove ? 'Loss' : `Equity (${d.player === 0 ? 'you' : 'gnubg'})`}</th>
+                  </tr>
+                </thead>
                 <tbody>
-                  {d.alternatives.map((a) => (
-                    <tr key={a.text} className={a.text === d.played || a.text.startsWith(`${d.played},`) ? 'played' : ''}>
-                      <td>{a.text}</td>
-                      <td className="num">
-                        {isMove ? (a.loss < 0.0005 ? '' : `−${a.loss.toFixed(3)}`) : `${a.equity >= 0 ? '+' : ''}${a.equity.toFixed(3)}`}
-                      </td>
-                    </tr>
-                  ))}
+                  {d.alternatives.map((a) => {
+                    const played = a.text === d.played || a.text.startsWith(`${d.played},`)
+                    const zero = isMove && a.loss < 0.0005
+                    return (
+                      <tr key={a.text} className={played ? 'played' : ''}>
+                        <td>
+                          {a.text}
+                          {played && <span className="playedTag">played</span>}
+                        </td>
+                        <td className={`num${zero ? ' zero' : ''}`}>
+                          {isMove ? (zero ? 'best' : `−${a.loss.toFixed(3)}`) : `${a.equity >= 0 ? '+' : ''}${a.equity.toFixed(3)}`}
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             )}
           </div>
 
-          <div className="buttons">
-            <button className="secondary" onClick={() => go(i - 1)} disabled={i === 0}>
-              ← Previous
-            </button>
-            <button className="secondary" onClick={() => go(i + 1)} disabled={i === decisions.length - 1}>
-              Next →
-            </button>
-            <button className="secondary" onClick={() => nextBad(-1)}>
-              Previous error
-            </button>
-            <button className="secondary" onClick={() => nextBad(1)}>
-              Next error
-            </button>
+          <div className="card decisions">
+            <div className="cardHead">
+              <h2>All decisions</h2>
+              <span className="muted">{decisions.length}</span>
+            </div>
+            <ol className="decisionList" ref={listRef}>
+              {decisions.map((x, n) => (
+                <li key={x.index} className={n === i ? 'current' : ''} onClick={() => go(n)}>
+                  <span className="n">{n + 1}</span>
+                  <span className={`who p${x.player}`}>{NAMES[x.player]}</span>
+                  <span className="what">{listText(x)}</span>
+                  <span className={`badge ${x.label}`}>{LABEL_TEXT[x.label]}</span>
+                </li>
+              ))}
+            </ol>
           </div>
-        </div>
-
-        <ol className="decisionList">
-          {decisions.map((x, n) => (
-            <li key={x.index} className={n === i ? 'current' : ''} onClick={() => go(n)}>
-              <span className={`who p${x.player}`}>{NAMES[x.player]}</span>
-              <span className="what">{listText(x)}</span>
-              <span className={`badge ${x.label}`}>{LABEL_TEXT[x.label]}</span>
-            </li>
-          ))}
-        </ol>
-      </div>
+        </aside>
+      </main>
     </div>
   )
 }
 
-function ReviewHeader({ game, subtitle, onClose }: { game: GameState; subtitle?: string; onClose: () => void }) {
-  return (
-    <header>
-      <h1>
-        Review: game {game.number}
-        {subtitle && <span className="subtitle">{subtitle}</span>}
-      </h1>
-      <button className="secondary" onClick={onClose}>
-        Back
-      </button>
-    </header>
-  )
+const LABEL_VAR: Record<Label, string> = {
+  best: 'var(--l-best)',
+  good: 'var(--l-good)',
+  inaccuracy: 'var(--l-inaccuracy)',
+  mistake: 'var(--l-mistake)',
+  blunder: 'var(--l-blunder)',
 }
 
 function Summary({ review }: { review: GameReview }) {
   return (
-    <div className="summary">
+    <div className="card summaryCard">
       {([0, 1] as Player[]).map((p) => {
         const s = review.summary[p]
+        const total = LABEL_ORDER.reduce((a, l) => a + s.counts[l], 0)
+        const pr = performanceRating(s)
         return (
-          <div key={p} className="summaryRow">
-            <strong>{NAMES[p]}</strong>
-            <AccuracyBadge s={s} />
-            {LABEL_ORDER.map((l) => (
-              <span key={l} className={`badge ${l}`} title={LABEL_TEXT[l]}>
-                {s.counts[l]} {LABEL_TEXT[l].toLowerCase()}
-              </span>
-            ))}
-            <span className="lost">equity lost {s.totalLoss.toFixed(3)}</span>
+          <div key={p} style={{ display: 'contents' }}>
+            {p === 1 && <div className="divider" />}
+            <div className="summaryPlayer">
+              <div className={`avatar p${p}`} />
+              <div>
+                <div className="who">{NAMES[p]}</div>
+                <div className="rating">{s.decisions ? `${ratingName(pr)} · PR ${pr.toFixed(1)}` : 'No decisions to judge'}</div>
+              </div>
+              <div className="bigAcc">
+                <div className="n">{s.decisions ? accuracy(s).toFixed(1) : '–'}</div>
+                <div className="l">Accuracy</div>
+              </div>
+              {total > 0 && (
+                <div className="labelBar">
+                  {LABEL_ORDER.map((l) => (s.counts[l] ? <span key={l} style={{ width: `${(100 * s.counts[l]) / total}%`, background: LABEL_VAR[l] }} /> : null))}
+                </div>
+              )}
+              <div className="labelCounts">
+                {LABEL_ORDER.map((l) => (
+                  <span key={l}>
+                    <span className="sw" style={{ background: LABEL_VAR[l] }} />
+                    <b>{s.counts[l]}</b> {LABEL_TEXT[l].toLowerCase()}
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
         )
       })}
@@ -270,7 +368,7 @@ export function AccuracyBadge({ s }: { s: PlayerSummary }) {
   const pr = performanceRating(s)
   return (
     <span className="accuracy" title={`Performance rating ${pr.toFixed(1)} (${ratingName(pr)}): average equity lost per decision x 500. Lower is better.`}>
-      <span className="accNum">{accuracy(s).toFixed(1)}</span> accuracy · PR {pr.toFixed(1)} · {ratingName(pr)}
+      <span className="accNum">{accuracy(s).toFixed(1)}</span> accuracy · {ratingName(pr)}
     </span>
   )
 }
@@ -287,6 +385,6 @@ function describe(d: ReviewedDecision): string {
 }
 
 function listText(d: ReviewedDecision): string {
-  if (d.kind === 'move') return `${diceText(d)}: ${d.played}`
+  if (d.kind === 'move') return `${diceText(d)}  ${d.played}`
   return d.played
 }

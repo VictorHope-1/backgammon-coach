@@ -1,0 +1,294 @@
+// Backgammon Coach app server, for hosting the app for friends.
+//
+// - Serves the built web app (web/dist).
+// - Accounts: username + password; signing up needs the invite code in INVITE_CODE.
+// - Saves each player's game history and reviews in SQLite (DATA_DIR/app.db).
+// - Forwards /engine/* to the gnubg engine service for signed-in players only.
+// - Optionally starts the engine itself (ENGINE_CMD), as a separate, unmodified
+//   gnubg process, and restarts it if it stops.
+//
+// No npm dependencies: Node 22+ built-ins only (node:sqlite, node:crypto, node:http).
+import { spawn } from 'node:child_process'
+import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
+import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { extname, join, normalize, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { promisify } from 'node:util'
+
+const scrypt = promisify(scryptCb)
+
+const PORT = Number(process.env.PORT ?? 8080)
+const DATA_DIR = process.env.DATA_DIR ?? './data'
+const STATIC_DIR = resolve(process.env.STATIC_DIR ?? '../web/dist')
+const ENGINE_URL = process.env.ENGINE_URL ?? 'http://127.0.0.1:8765'
+const INVITE_CODE = process.env.INVITE_CODE ?? ''
+const SECURE_COOKIES = process.env.SECURE_COOKIES !== '0'
+const SESSION_DAYS = 60
+const MAX_BODY = 2_000_000 // one game with its review is well under this
+
+// ---------- database ----------
+mkdirSync(DATA_DIR, { recursive: true })
+const db = new DatabaseSync(join(DATA_DIR, 'app.db'))
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS games (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    match_id TEXT NOT NULL,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, id)
+  );
+`)
+
+const q = {
+  userByName: db.prepare('SELECT id, username, password_hash FROM users WHERE username = ?'),
+  addUser: db.prepare('INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)'),
+  addSession: db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)'),
+  session: db.prepare(
+    'SELECT users.id AS id, users.username AS username FROM sessions JOIN users ON users.id = sessions.user_id WHERE token = ? AND expires_at > ?',
+  ),
+  dropSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
+  dropExpired: db.prepare('DELETE FROM sessions WHERE expires_at <= ?'),
+  games: db.prepare('SELECT data FROM games WHERE user_id = ? ORDER BY updated_at'),
+  putGame: db.prepare(
+    `INSERT INTO games (user_id, id, match_id, data, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (user_id, id) DO UPDATE SET match_id = excluded.match_id, data = excluded.data, updated_at = excluded.updated_at`,
+  ),
+  dropMatch: db.prepare('DELETE FROM games WHERE user_id = ? AND match_id = ?'),
+}
+
+// ---------- passwords and sessions ----------
+async function hashPassword(pw) {
+  const salt = randomBytes(16)
+  const key = await scrypt(pw, salt, 64)
+  return `scrypt:${salt.toString('base64')}:${key.toString('base64')}`
+}
+
+async function checkPassword(pw, stored) {
+  const [, salt, key] = stored.split(':')
+  const want = Buffer.from(key, 'base64')
+  const got = await scrypt(pw, Buffer.from(salt, 'base64'), want.length)
+  return timingSafeEqual(want, got)
+}
+
+function cookie(name, value, maxAgeSec) {
+  return `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${SECURE_COOKIES ? '; Secure' : ''}`
+}
+
+function sessionToken(req) {
+  const m = /(?:^|;\s*)bgc_session=([A-Za-z0-9_-]+)/.exec(req.headers.cookie ?? '')
+  return m ? m[1] : null
+}
+
+function currentUser(req) {
+  const t = sessionToken(req)
+  return t ? (q.session.get(t, Date.now()) ?? null) : null
+}
+
+function startSession(res, userId) {
+  const token = randomBytes(32).toString('base64url')
+  q.addSession.run(token, userId, Date.now() + SESSION_DAYS * 86400_000)
+  res.setHeader('Set-Cookie', cookie('bgc_session', token, SESSION_DAYS * 86400))
+}
+
+// Slow down password guessing: at most 10 failed attempts per IP per 15 minutes.
+const failures = new Map()
+function tooManyFailures(ip) {
+  const f = failures.get(ip)
+  return !!f && f.count >= 10 && Date.now() - f.since < 15 * 60_000
+}
+function noteFailure(ip) {
+  const f = failures.get(ip)
+  if (!f || Date.now() - f.since > 15 * 60_000) failures.set(ip, { count: 1, since: Date.now() })
+  else f.count++
+}
+
+// ---------- helpers ----------
+function send(res, code, obj) {
+  const body = JSON.stringify(obj)
+  res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+  res.end(body)
+}
+
+async function readBody(req) {
+  const chunks = []
+  let size = 0
+  for await (const c of req) {
+    size += c.length
+    if (size > MAX_BODY) throw Object.assign(new Error('request too large'), { status: 413 })
+    chunks.push(c)
+  }
+  return Buffer.concat(chunks)
+}
+
+async function readJson(req) {
+  const raw = await readBody(req)
+  try {
+    return raw.length ? JSON.parse(raw.toString('utf8')) : {}
+  } catch {
+    throw Object.assign(new Error('invalid JSON'), { status: 400 })
+  }
+}
+
+const clientIp = (req) => (req.headers['fly-client-ip'] ?? req.socket.remoteAddress ?? '?').toString()
+
+// ---------- API ----------
+async function api(req, res, path) {
+  const ip = clientIp(req)
+
+  if (path === '/api/config' && req.method === 'GET') {
+    return send(res, 200, { accounts: true, invite: INVITE_CODE !== '' })
+  }
+
+  if (path === '/api/signup' && req.method === 'POST') {
+    const { username, password, invite } = await readJson(req)
+    if (tooManyFailures(ip)) return send(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' })
+    if (!INVITE_CODE || invite !== INVITE_CODE) {
+      noteFailure(ip)
+      return send(res, 403, { error: "That invite code isn't right." })
+    }
+    if (typeof username !== 'string' || !/^[A-Za-z0-9_.-]{3,20}$/.test(username)) {
+      return send(res, 400, { error: 'Pick a username of 3 to 20 letters, numbers, dots, dashes or underscores.' })
+    }
+    if (typeof password !== 'string' || password.length < 8 || password.length > 200) {
+      return send(res, 400, { error: 'Use a password of at least 8 characters.' })
+    }
+    if (q.userByName.get(username)) return send(res, 409, { error: 'That username is taken.' })
+    const r = q.addUser.run(username, await hashPassword(password), Date.now())
+    startSession(res, Number(r.lastInsertRowid))
+    return send(res, 200, { username })
+  }
+
+  if (path === '/api/login' && req.method === 'POST') {
+    const { username, password } = await readJson(req)
+    if (tooManyFailures(ip)) return send(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' })
+    const u = typeof username === 'string' ? q.userByName.get(username) : null
+    if (!u || typeof password !== 'string' || !(await checkPassword(password, u.password_hash))) {
+      noteFailure(ip)
+      return send(res, 401, { error: 'Wrong username or password.' })
+    }
+    startSession(res, u.id)
+    return send(res, 200, { username: u.username })
+  }
+
+  if (path === '/api/logout' && req.method === 'POST') {
+    const t = sessionToken(req)
+    if (t) q.dropSession.run(t)
+    res.setHeader('Set-Cookie', cookie('bgc_session', '', 0))
+    return send(res, 200, { ok: true })
+  }
+
+  const user = currentUser(req)
+  if (path === '/api/me' && req.method === 'GET') {
+    return user ? send(res, 200, { username: user.username }) : send(res, 401, { error: 'not signed in' })
+  }
+  if (!user) return send(res, 401, { error: 'not signed in' })
+
+  if (path === '/api/history' && req.method === 'GET') {
+    const rows = q.games.all(user.id)
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+    return res.end(`[${rows.map((r) => r.data).join(',')}]`)
+  }
+
+  let m = /^\/api\/history\/games\/([A-Za-z0-9:%_-]{1,120})$/.exec(path)
+  if (m) m[1] = decodeURIComponent(m[1])
+  if (m && req.method === 'PUT') {
+    const g = await readJson(req)
+    if (!g || g.id !== m[1] || typeof g.matchId !== 'string' || !/^[A-Za-z0-9:_-]{1,80}$/.test(g.id)) return send(res, 400, { error: 'bad game' })
+    q.putGame.run(user.id, g.id, g.matchId, JSON.stringify(g), Date.now())
+    return send(res, 200, { ok: true })
+  }
+
+  m = /^\/api\/history\/matches\/([A-Za-z0-9%_-]{1,120})$/.exec(path)
+  if (m) m[1] = decodeURIComponent(m[1])
+  if (m && req.method === 'DELETE') {
+    q.dropMatch.run(user.id, m[1])
+    return send(res, 200, { ok: true })
+  }
+
+  return send(res, 404, { error: 'not found' })
+}
+
+// ---------- engine proxy ----------
+async function engine(req, res, path) {
+  if (!currentUser(req)) return send(res, 401, { error: 'not signed in' })
+  const target = ENGINE_URL + path.replace(/^\/engine/, '')
+  try {
+    const body = req.method === 'POST' ? await readBody(req) : undefined
+    const r = await fetch(target, { method: req.method, body, headers: { 'Content-Type': 'application/json' } })
+    res.writeHead(r.status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+    res.end(Buffer.from(await r.arrayBuffer()))
+  } catch (e) {
+    send(res, 502, { error: `engine unavailable: ${e.message}` })
+  }
+}
+
+// ---------- static files ----------
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
+}
+
+function serveStatic(req, res, path) {
+  let file = normalize(join(STATIC_DIR, decodeURIComponent(path)))
+  if (!file.startsWith(STATIC_DIR)) return send(res, 400, { error: 'bad path' })
+  if (!existsSync(file) || statSync(file).isDirectory()) file = join(STATIC_DIR, 'index.html')
+  if (!existsSync(file)) return send(res, 404, { error: 'web app not built' })
+  const hashed = path.startsWith('/assets/')
+  res.writeHead(200, {
+    'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
+    'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+  })
+  createReadStream(file).pipe(res)
+}
+
+// ---------- server ----------
+const server = createServer(async (req, res) => {
+  const path = new URL(req.url ?? '/', 'http://x').pathname
+  try {
+    if (path === '/healthz') return send(res, 200, { ok: true })
+    if (path.startsWith('/api/')) return await api(req, res, path)
+    if (path.startsWith('/engine/')) return await engine(req, res, path)
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'method not allowed' })
+    return serveStatic(req, res, path)
+  } catch (e) {
+    if (!res.headersSent) send(res, e.status ?? 500, { error: e.status ? e.message : 'server error' })
+    if (!e.status) console.error(e)
+  }
+})
+
+// ---------- engine process ----------
+function startEngine() {
+  const cmd = process.env.ENGINE_CMD
+  if (!cmd) return
+  const child = spawn(cmd, { shell: true, stdio: 'inherit', env: { ...process.env, ENGINE_LOCAL: '1' } })
+  child.on('exit', (code) => {
+    console.error(`engine exited (${code}); restarting in 2s`)
+    setTimeout(startEngine, 2000)
+  })
+}
+
+if (!INVITE_CODE) console.warn('INVITE_CODE is not set: nobody can sign up.')
+setInterval(() => q.dropExpired.run(Date.now()), 3600_000).unref()
+startEngine()
+server.listen(PORT, () => console.log(`Backgammon Coach server on :${PORT}`))
