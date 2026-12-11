@@ -1,5 +1,8 @@
 // Shared UI building blocks: app bar, engine status, icons, confirm dialog.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+
+/** Signed-in player on the hosted app (null when running locally), shown in the app bar. */
+export const AccountContext = createContext<{ user: string | null; onSignOut: () => void }>({ user: null, onSignOut: () => {} })
 
 export function Logo({ size = 28 }: { size?: number }) {
   return (
@@ -17,9 +20,9 @@ export function EngineStatus({ ok }: { ok: boolean | null }) {
   const state = ok === null ? 'checking' : ok ? 'online' : 'offline'
   const text = ok === null ? 'Connecting to engine' : ok ? 'Engine online' : 'Engine offline'
   return (
-    <span className={`engineStatus ${state}`} title="GNU Backgammon analysis engine">
+    <span className={`engineStatus ${state}`} title={text} aria-label={text}>
       <span className="dot" />
-      {text}
+      <span className="engineText">{text}</span>
     </span>
   )
 }
@@ -35,8 +38,25 @@ export function AppBar({ engineOk, crumbs, actions }: { engineOk: boolean | null
       <div className="appbarRight">
         {actions}
         <EngineStatus ok={engineOk} />
+        <UserMenu />
       </div>
     </header>
+  )
+}
+
+function UserMenu() {
+  const { user, onSignOut } = useContext(AccountContext)
+  if (!user) return null
+  return (
+    <span className="userMenu">
+      <span className="userAvatar" aria-hidden="true">
+        {user.slice(0, 1).toUpperCase()}
+      </span>
+      <span className="userName">{user}</span>
+      <button className="btn sm ghost" onClick={onSignOut}>
+        Sign out
+      </button>
+    </span>
   )
 }
 

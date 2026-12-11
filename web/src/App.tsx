@@ -23,21 +23,30 @@ import {
 } from './game/match'
 import { applyStep, legalSequences, pipCount, stepsToText, type Step } from './game/rules'
 
-const SAVE_KEY = 'bg-coach-match'
+const BASE_SAVE_KEY = 'bg-coach-match'
 const HUMAN = 0 as const
 const NO_MOVE_PAUSE_MS = 1500
+const ENGINE_DOWN = import.meta.env.DEV
+  ? "The analysis engine isn't reachable, so gnubg can't play or review games. Start the engine, then reload this page."
+  : "The analysis engine isn't reachable right now, so gnubg can't play or review games. Try again in a minute."
 
-function load(): MatchState | null {
+function load(saveKey: string): MatchState | null {
   try {
-    const s = localStorage.getItem(SAVE_KEY)
+    const s = localStorage.getItem(saveKey)
     return s ? (JSON.parse(s) as MatchState) : null
   } catch {
     return null
   }
 }
 
-export default function App() {
-  const [match, setMatch] = useState<MatchState | null>(load)
+interface AppProps {
+  /** Signed-in player on the hosted app; null when running locally. */
+  user: string | null
+}
+
+export default function App({ user }: AppProps) {
+  const SAVE_KEY = user ? `${BASE_SAVE_KEY}:${user}` : BASE_SAVE_KEY
+  const [match, setMatch] = useState<MatchState | null>(() => load(SAVE_KEY))
   const [partial, setPartial] = useState<Step[]>([])
   const [selected, setSelected] = useState<number | null>(null)
   const [thinking, setThinking] = useState(false)
@@ -57,7 +66,7 @@ export default function App() {
       recordMatch(match)
     }
     else localStorage.removeItem(SAVE_KEY)
-  }, [match])
+  }, [match, SAVE_KEY])
 
   // Let the bot act whenever it's its turn.
   useEffect(() => {
@@ -404,7 +413,7 @@ function EngineOffline() {
   return (
     <Alert tone="warn">
       <span>
-        The analysis engine isn't reachable, so gnubg can't play or review games. Start the engine, then reload this page.
+        {ENGINE_DOWN}
       </span>
     </Alert>
   )
