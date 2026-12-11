@@ -52,6 +52,8 @@ export interface MatchState {
   game: GameState
   games: GameState[] // finished games
   winner?: Player
+  /** The player stopped the match early; its games can still be reviewed. */
+  abandoned?: boolean
 }
 
 const rollDie = () => 1 + Math.floor(Math.random() * 6)
@@ -174,4 +176,10 @@ export function nextGame(m: MatchState): MatchState {
     games: [...m.games, m.game],
     game: newGame(m.game.number + 1, crawford),
   }
+}
+
+/** Stop the match early. The current game ends where it stands but keeps its log for review. */
+export function abandonMatch(m: MatchState): MatchState {
+  if (m.game.phase === 'matchOver') throw new Error('match already over')
+  return { ...m, abandoned: true, game: { ...m.game, phase: 'matchOver', dice: null } }
 }

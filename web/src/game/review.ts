@@ -135,8 +135,8 @@ async function reviewCube(e: LogEntry, index: number, length: number, engine: Re
     label: labelFor(loss),
     alternatives: [
       { text: noText, equity: c.noDouble, loss: bestEq - c.noDouble },
-      { text: `${doubleText}, take`, equity: c.doubleTake, loss: Math.max(0, bestEq - doubleEq) },
-      { text: `${doubleText}, pass`, equity: c.doubleDrop, loss: Math.max(0, bestEq - doubleEq) },
+      { text: `${doubleText}, take`, equity: c.doubleTake, loss: Math.max(0, bestEq - c.doubleTake) },
+      { text: `${doubleText}, pass`, equity: c.doubleDrop, loss: Math.max(0, bestEq - c.doubleDrop) },
     ],
   }
 }

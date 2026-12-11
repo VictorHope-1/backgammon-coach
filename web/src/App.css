@@ -75,3 +75,5 @@ button.link { background: none; color: #666; text-decoration: underline; }
   .reviewBody { flex-direction: column; }
   .decisionList { flex: none; width: 100%; max-height: 300px; }
 }
+.alts th { text-align: left; font-family: system-ui, sans-serif; font-weight: 600; color: #666; font-size: 0.85rem; padding-right: 10px; }
+.alts th.num { text-align: right; }

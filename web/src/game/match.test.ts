@@ -37,3 +37,16 @@ describe('match flow', () => {
     expect(canDouble(m)).toBe(false) // no doubling in the Crawford game
   })
 })
+
+describe('abandoning', () => {
+  it('ends the match but keeps the current game log for review', async () => {
+    const { abandonMatch } = await import('./match')
+    let m = openingRoll(newMatch(5), () => [6, 1])
+    m = playMove(m, currentPlays(m)[0])
+    m = abandonMatch(m)
+    expect(m.abandoned).toBe(true)
+    expect(m.game.phase).toBe('matchOver')
+    expect(m.winner).toBeUndefined()
+    expect(m.game.log.length).toBe(2)
+  })
+})

@@ -5,7 +5,9 @@ import { Board, diceFaces } from './components/Board'
 import { Review } from './components/Review'
 import { engineHealthy } from './engine'
 import {
+  abandonMatch,
   canDouble,
+  currentPlays,
   double,
   drop,
   newMatch,
@@ -20,6 +22,7 @@ import { applyStep, legalSequences, pipCount, stepsToText, type Step } from './g
 
 const SAVE_KEY = 'bg-coach-match'
 const HUMAN = 0 as const
+const NO_MOVE_PAUSE_MS = 1500
 
 function load(): MatchState | null {
   try {
@@ -101,6 +104,15 @@ export default function App() {
   const complete = humanMoving && k === fullLength
   const noMoves = humanMoving && fullLength === 0
 
+  // With no legal moves, show the dice briefly, then end the turn automatically.
+  useEffect(() => {
+    if (!noMoves || !match) return
+    const t = setTimeout(() => {
+      setMatch((cur) => (cur === match ? playMove(cur, currentPlays(cur)[0]) : cur))
+    }, NO_MOVE_PAUSE_MS)
+    return () => clearTimeout(t)
+  }, [noMoves, match])
+
   const resetMove = () => {
     setPartial([])
     setSelected(null)
@@ -149,9 +161,11 @@ export default function App() {
 
   if (!match || !g || !shownPos) return <Setup onStart={(n) => setMatch(newMatch(n))} engineOk={engineOk} />
 
-  const status = statusText(match, thinking)
+  const status = noMoves ? 'No legal moves. Your turn passes…' : statusText(match, thinking)
 
-  const finishedGames = [...match.games, ...(g.phase === 'gameOver' || g.phase === 'matchOver' ? [g] : [])]
+  const finishedGames = [...match.games, ...(g.phase === 'gameOver' || g.phase === 'matchOver' ? [g] : [])].filter(
+    (x) => x.log.length > 0,
+  )
   const reviewGameState = finishedGames.find((x) => x.number === reviewing)
   if (reviewGameState) {
     return <Review game={reviewGameState} matchLength={match.length} onClose={() => setReviewing(null)} />
@@ -228,7 +242,6 @@ export default function App() {
               </button>
             </>
           )}
-          {noMoves && <button onClick={confirm}>No legal moves – pass</button>}
           {g.phase === 'gameOver' && <button onClick={() => act(nextGame)}>Next game</button>}
           {g.phase === 'gameOver' && (
             <button className="secondary" onClick={() => setReviewing(g.number)}>
@@ -243,7 +256,7 @@ export default function App() {
               </button>
             ))}
           {g.phase !== 'matchOver' && (
-            <button className="link" onClick={() => confirmAbandon() && setMatch(null)}>
+            <button className="link" onClick={() => confirmAbandon() && act(abandonMatch)}>
               Abandon match
             </button>
           )}
@@ -259,6 +272,7 @@ function confirmAbandon() {
 
 function statusText(m: MatchState, thinking: boolean): string {
   const g = m.game
+  if (g.phase === 'matchOver' && m.abandoned) return 'Match abandoned. You can still review the games played.'
   if (g.phase === 'matchOver') return m.winner === HUMAN ? 'You won the match!' : 'gnubg won the match.'
   if (g.phase === 'gameOver' && g.result) {
     const who = g.result.winner === HUMAN ? 'You win' : 'gnubg wins'
