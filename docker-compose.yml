@@ -1,0 +1,6 @@
+services:
+  engine:
+    build: ./engine
+    ports:
+      - "8765:8765"
+    restart: unless-stopped
