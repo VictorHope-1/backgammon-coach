@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import './App.css'
 import { BOT, botStep, botToAct } from './bot'
 import { Board, diceFaces } from './components/Board'
+import { Review } from './components/Review'
 import { engineHealthy } from './engine'
 import {
   canDouble,
@@ -36,6 +37,7 @@ export default function App() {
   const [thinking, setThinking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [engineOk, setEngineOk] = useState<boolean | null>(null)
+  const [reviewing, setReviewing] = useState<number | null>(null)
 
   useEffect(() => {
     engineHealthy().then(setEngineOk)
@@ -149,6 +151,12 @@ export default function App() {
 
   const status = statusText(match, thinking)
 
+  const finishedGames = [...match.games, ...(g.phase === 'gameOver' || g.phase === 'matchOver' ? [g] : [])]
+  const reviewGameState = finishedGames.find((x) => x.number === reviewing)
+  if (reviewGameState) {
+    return <Review game={reviewGameState} matchLength={match.length} onClose={() => setReviewing(null)} />
+  }
+
   return (
     <div className="app">
       <header>
@@ -222,7 +230,18 @@ export default function App() {
           )}
           {noMoves && <button onClick={confirm}>No legal moves – pass</button>}
           {g.phase === 'gameOver' && <button onClick={() => act(nextGame)}>Next game</button>}
-          {g.phase === 'matchOver' && <button onClick={() => setMatch(null)}>New match</button>}
+          {g.phase === 'gameOver' && (
+            <button className="secondary" onClick={() => setReviewing(g.number)}>
+              Review this game
+            </button>
+          )}
+          {g.phase === 'matchOver' && <button onClick={() => { setReviewing(null); setMatch(null) }}>New match</button>}
+          {g.phase === 'matchOver' &&
+            finishedGames.map((x) => (
+              <button key={x.number} className="secondary" onClick={() => setReviewing(x.number)}>
+                Review game {x.number}
+              </button>
+            ))}
           {g.phase !== 'matchOver' && (
             <button className="link" onClick={() => confirmAbandon() && setMatch(null)}>
               Abandon match

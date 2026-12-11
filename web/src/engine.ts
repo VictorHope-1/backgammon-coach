@@ -23,7 +23,7 @@ export interface CubeEval {
 
 const BASE = import.meta.env.VITE_ENGINE_URL ?? '/engine'
 
-function context(pos: Position, cube: Cube, score: [number, number], length: number, crawford: boolean, p: Player) {
+export function context(pos: Position, cube: Cube, score: [number, number], length: number, crawford: boolean, p: Player) {
   return {
     board: [pos[other(p)], pos[p]],
     cube: { value: cube.value, owner: cube.owner === -1 ? 'centre' : cube.owner === p ? 'me' : 'opponent' },
@@ -40,6 +40,19 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   const data = await r.json()
   if (!r.ok) throw new Error(data.error ?? `engine error ${r.status}`)
   return data as T
+}
+
+export type EngineContext = ReturnType<typeof context>
+
+/** Legal moves for the player on roll in `ctx`, best first. */
+export async function movesFor(ctx: EngineContext, dice: Dice, plies = 2): Promise<EngineMove[]> {
+  const res = await post<{ moves: EngineMove[] }>('/moves', { ...ctx, dice, plies })
+  return res.moves
+}
+
+/** Cube evaluation with the player on roll in `ctx` as the potential doubler. */
+export function cubeFor(ctx: EngineContext, plies = 2): Promise<CubeEval> {
+  return post<CubeEval>('/cube', { ...ctx, plies })
 }
 
 /** All legal moves for `p`, best first, from p's point of view. */

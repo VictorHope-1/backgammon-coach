@@ -3,8 +3,27 @@
 A web app for playing backgammon against GNU Backgammon (gnubg) and getting
 chess.com-style coaching on your games.
 
-**Status:** step 1 of the plan. You can play matches (1, 3, 5 or 7 points) against gnubg,
-with the doubling cube and the Crawford rule. Post-game review is next.
+**Status:** steps 1 and 2 of the plan. You can play matches (1, 3, 5 or 7 points) against gnubg,
+with the doubling cube and the Crawford rule, then review each game: gnubg judges every checker
+play, double, take and pass, and labels it best, good, inaccuracy, mistake or blunder.
+
+### Post-game review
+
+When a game ends, press **Review this game** (or pick a game after the match). The app sends every
+decision in the game log to the engine (2-ply, cubeful) and labels it by the equity it lost against
+gnubg's best choice:
+
+| Equity lost | Label |
+| --- | --- |
+| under 0.0005 | Best |
+| under 0.04 | Good |
+| 0.04 to 0.08 | Inaccuracy |
+| 0.08 to 0.16 | Mistake |
+| 0.16 or more | Blunder |
+
+Cube decisions are judged the same way, using normalised cubeful equities (a pass is worth 1.0).
+Moves with only one legal play are marked *Forced*. The review lives in `web/src/game/review.ts`
+and the screen in `web/src/components/Review.tsx`.
 
 ## How it fits together
 
@@ -55,6 +74,8 @@ All positions are from the point of view of the player on roll:
 ```
 cd web && npm test
 ```
+
+With the engine running, `ENGINE_TEST=1 npm test` also runs the tests that call gnubg.
 
 The move generator has also been checked against gnubg on 1,585 positions from
 random games. Both produced exactly the same set of legal moves every time.
