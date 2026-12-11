@@ -3,7 +3,7 @@
 A web app for playing backgammon against GNU Backgammon (gnubg) and getting
 chess.com-style coaching on your games.
 
-**Status:** steps 1 and 2 of the plan. You can play matches (1, 3, 5 or 7 points) against gnubg,
+**Status:** steps 1 to 3 of the plan. You can play matches (1, 3, 5 or 7 points) against gnubg,
 with the doubling cube and the Crawford rule, then review each game: gnubg judges every checker
 play, double, take and pass, and labels it best, good, inaccuracy, mistake or blunder.
 
@@ -22,7 +22,20 @@ gnubg's best choice:
 | 0.16 or more | Blunder |
 
 Cube decisions are judged the same way, using normalised cubeful equities (a pass is worth 1.0).
-Moves with only one legal play are marked *Forced*. The review lives in `web/src/game/review.ts`
+Moves with only one legal play are marked *Forced*.
+
+### Coaching extras
+
+- **Accuracy**: each player gets a performance rating (PR, gnubg-style: average equity lost per
+  unforced decision x 500, lower is better) and a 0-100 accuracy score, `100 x e^(-PR/40)`.
+  PR 5 (world class) is about 88 accuracy, PR 10 about 78, PR 20 about 61.
+- **Explanations**: each mistake gets plain-English notes on why gnubg's choice is better: hits,
+  points made, primes, shots left (out of 36 rolls), bearing off, and winning and gammon chances.
+  Cube decisions are explained from the winning chances and gnubg's verdict. These notes are
+  heuristics (`web/src/game/explain.ts`); the equity numbers are the real verdict.
+- **History**: every finished or abandoned game is saved in the browser (`web/src/history.ts`), with
+  its review once it has been run. The start screen lists past matches with their accuracy, and
+  saved reviews reopen without the engine. The review lives in `web/src/game/review.ts`
 and the screen in `web/src/components/Review.tsx`.
 
 ## How it fits together

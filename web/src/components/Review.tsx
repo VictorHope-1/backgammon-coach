@@ -1,7 +1,9 @@
 // Post-game review screen: step through every decision with gnubg's verdict.
 import { useEffect, useState } from 'react'
 import type { GameState } from '../game/match'
-import { reviewGame, type GameReview, type Label, type ReviewedDecision } from '../game/review'
+import { explain } from '../game/explain'
+import { accuracy, performanceRating, ratingName, reviewGame, type GameReview, type Label, type PlayerSummary, type ReviewedDecision } from '../game/review'
+import { savedReview, saveReview } from '../history'
 import type { Player } from '../game/rules'
 import { Board } from './Board'
 
@@ -26,12 +28,16 @@ type View = 'before' | 'played' | 'best'
 interface Props {
   game: GameState
   matchLength: number
+  /** Where this game is kept in the saved history, so the review is saved with it. */
+  historyId?: string
+  /** Shown under the title, e.g. "5-point match, 11 Dec". */
+  subtitle?: string
   onClose: () => void
 }
 
-export function Review({ game, matchLength, onClose }: Props) {
+export function Review({ game, matchLength, historyId, subtitle, onClose }: Props) {
   const key = cacheKey(game, matchLength)
-  const [review, setReview] = useState<GameReview | null>(() => cache.get(key) ?? null)
+  const [review, setReview] = useState<GameReview | null>(() => cache.get(key) ?? (historyId ? savedReview(historyId) : undefined) ?? null)
   const [progress, setProgress] = useState<[number, number]>([0, 0])
   const [error, setError] = useState<string | null>(null)
   const [i, setI] = useState(0)
@@ -39,18 +45,19 @@ export function Review({ game, matchLength, onClose }: Props) {
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    if (cache.has(key)) return
+    if (cache.has(key) || (historyId && savedReview(historyId))) return
     let cancelled = false
     reviewGame(game, matchLength, undefined, (done, total) => !cancelled && setProgress([done, total]))
       .then((r) => {
         cache.set(key, r)
+        if (historyId) saveReview(historyId, r)
         if (!cancelled) setReview(r)
       })
       .catch((e) => !cancelled && setError(String(e.message ?? e)))
     return () => {
       cancelled = true
     }
-  }, [key, game, matchLength, attempt])
+    }, [key, game, matchLength, attempt, historyId])
 
   const decisions = review?.decisions ?? []
   const d: ReviewedDecision | undefined = decisions[i]
@@ -79,7 +86,7 @@ export function Review({ game, matchLength, onClose }: Props) {
   if (error) {
     return (
       <div className="app">
-        <ReviewHeader game={game} onClose={onClose} />
+        <ReviewHeader game={game} subtitle={subtitle} onClose={onClose} />
         <div className="banner">
           The review couldn't finish: {error} <button onClick={() => {
             setError(null)
@@ -94,7 +101,7 @@ export function Review({ game, matchLength, onClose }: Props) {
     const [done, total] = progress
     return (
       <div className="app">
-        <ReviewHeader game={game} onClose={onClose} />
+        <ReviewHeader game={game} subtitle={subtitle} onClose={onClose} />
         <div className="reviewLoading">
           <p>gnubg is analysing the game… {total > 0 && `${done} of ${total} decisions`}</p>
           <progress max={total || 1} value={done} />
@@ -106,7 +113,7 @@ export function Review({ game, matchLength, onClose }: Props) {
   if (!d) {
     return (
       <div className="app">
-        <ReviewHeader game={game} onClose={onClose} />
+        <ReviewHeader game={game} subtitle={subtitle} onClose={onClose} />
         <p>There were no decisions to review in this game.</p>
       </div>
     )
@@ -114,10 +121,11 @@ export function Review({ game, matchLength, onClose }: Props) {
 
   const shown = view === 'played' && d.playedPosition ? d.playedPosition : view === 'best' && d.bestPosition ? d.bestPosition : d.position
   const isMove = d.kind === 'move'
+  const notes = explain(d)
 
   return (
     <div className="app">
-      <ReviewHeader game={game} onClose={onClose} />
+      <ReviewHeader game={game} subtitle={subtitle} onClose={onClose} />
       <Summary review={review} />
 
       <div className="reviewBody">
@@ -144,6 +152,13 @@ export function Review({ game, matchLength, onClose }: Props) {
               <div>
                 Best was <strong>{d.best}</strong>. {d.player === 0 ? 'You' : 'gnubg'} lost {d.loss.toFixed(3)} in equity.
               </div>
+            )}
+            {notes.length > 0 && (
+              <ul className="notes">
+                {notes.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
             )}
             {isMove && d.label !== 'forced' && (
               <div className="buttons">
@@ -214,10 +229,13 @@ export function Review({ game, matchLength, onClose }: Props) {
   )
 }
 
-function ReviewHeader({ game, onClose }: { game: GameState; onClose: () => void }) {
+function ReviewHeader({ game, subtitle, onClose }: { game: GameState; subtitle?: string; onClose: () => void }) {
   return (
     <header>
-      <h1>Review: game {game.number}</h1>
+      <h1>
+        Review: game {game.number}
+        {subtitle && <span className="subtitle">{subtitle}</span>}
+      </h1>
       <button className="secondary" onClick={onClose}>
         Back
       </button>
@@ -233,6 +251,7 @@ function Summary({ review }: { review: GameReview }) {
         return (
           <div key={p} className="summaryRow">
             <strong>{NAMES[p]}</strong>
+            <AccuracyBadge s={s} />
             {LABEL_ORDER.map((l) => (
               <span key={l} className={`badge ${l}`} title={LABEL_TEXT[l]}>
                 {s.counts[l]} {LABEL_TEXT[l].toLowerCase()}
@@ -243,6 +262,16 @@ function Summary({ review }: { review: GameReview }) {
         )
       })}
     </div>
+  )
+}
+
+export function AccuracyBadge({ s }: { s: PlayerSummary }) {
+  if (s.decisions === 0) return <span className="accuracy">–</span>
+  const pr = performanceRating(s)
+  return (
+    <span className="accuracy" title={`Performance rating ${pr.toFixed(1)} (${ratingName(pr)}): average equity lost per decision x 500. Lower is better.`}>
+      <span className="accNum">{accuracy(s).toFixed(1)}</span> accuracy · PR {pr.toFixed(1)} · {ratingName(pr)}
+    </span>
   )
 }
 

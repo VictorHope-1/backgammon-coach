@@ -79,3 +79,15 @@ describe('reviewGame', () => {
     expect(pass.label).toBe('blunder')
   })
 })
+
+describe('accuracy', () => {
+  it('maps the performance rating onto 0-100', async () => {
+    const { accuracy, performanceRating, ratingName } = await import('./review')
+    expect(accuracy({ decisions: 10, totalLoss: 0 })).toBe(100)
+    const s = { decisions: 100, totalLoss: 1 } // PR 5
+    expect(performanceRating(s)).toBeCloseTo(5)
+    expect(accuracy(s)).toBeCloseTo(88.2, 1)
+    expect(ratingName(5)).toBe('Expert')
+    expect(ratingName(4.9)).toBe('World class')
+  })
+})

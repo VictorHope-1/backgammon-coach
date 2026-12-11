@@ -24,6 +24,8 @@ export interface Alternative {
   equity: number
   loss: number
   position?: Position // checker plays only, absolute (indexed by player)
+  /** gnubg's [win, win gammon, win backgammon, lose gammon, lose backgammon] for the mover. */
+  probs?: number[] | null
 }
 
 export interface ReviewedDecision {
@@ -46,6 +48,12 @@ export interface ReviewedDecision {
   bestPosition?: Position
   /** Top choices, best first. */
   alternatives: Alternative[]
+  /** Checker plays: outcome probabilities after the move played and the best move. */
+  playedProbs?: number[] | null
+  bestProbs?: number[] | null
+  /** Cube decisions: the doubler's outcome probabilities, and gnubg's verdict text. */
+  cubeProbs?: number[]
+  cubeText?: string
 }
 
 export interface GameReview {
@@ -59,6 +67,50 @@ export interface PlayerSummary {
   decisions: number
   totalLoss: number
   counts: Record<Label, number>
+}
+
+/**
+ * Performance rating, gnubg-style: average equity lost per unforced decision x 500.
+ * Lower is better; world-class play is around 5.
+ */
+export function performanceRating(s: Pick<PlayerSummary, 'decisions' | 'totalLoss'>): number {
+  return s.decisions === 0 ? 0 : (500 * s.totalLoss) / s.decisions
+}
+
+/**
+ * Accuracy from 0 to 100, chess.com-style: 100 means every decision matched gnubg.
+ * It maps the performance rating onto a curve: PR 5 (world class) is about 88,
+ * PR 10 about 78, PR 20 about 61, PR 35 about 42.
+ */
+export function accuracy(s: Pick<PlayerSummary, 'decisions' | 'totalLoss'>): number {
+  return 100 * Math.exp(-performanceRating(s) / 40)
+}
+
+const RATINGS: [number, string][] = [
+  [2.5, 'Supernatural'],
+  [5, 'World class'],
+  [7.5, 'Expert'],
+  [12.5, 'Advanced'],
+  [17.5, 'Intermediate'],
+  [22.5, 'Casual player'],
+  [30, 'Beginner'],
+]
+
+/** gnubg's names for performance-rating bands. */
+export function ratingName(pr: number): string {
+  for (const [bound, name] of RATINGS) if (pr < bound) return name
+  return 'Awful!'
+}
+
+/** Add several games' summaries together (for a match). */
+export function combineSummaries(list: PlayerSummary[]): PlayerSummary {
+  const out = emptySummary()
+  for (const s of list) {
+    out.decisions += s.decisions
+    out.totalLoss += s.totalLoss
+    for (const k of Object.keys(out.counts) as Label[]) out.counts[k] += s.counts[k]
+  }
+  return out
 }
 
 /** The two engine calls the review needs; swapped out in tests. */
@@ -92,6 +144,7 @@ async function reviewMove(e: LogEntry, index: number, length: number, engine: Re
     equity: m.equity,
     loss: Math.max(0, -m.eqdiff),
     position: absolute(m.board, e.player),
+    probs: m.probs,
   }))
   const played = alternatives.find((a) => positionKey(a.position!) === playedKey)
   const best = alternatives[0]
@@ -107,6 +160,8 @@ async function reviewMove(e: LogEntry, index: number, length: number, engine: Re
     label: labelFor(played.loss),
     playedPosition: e.play.position,
     bestPosition: best.position,
+    playedProbs: played.probs,
+    bestProbs: best.probs,
     // top five, plus the move played if it ranked lower
     alternatives: [...alternatives.slice(0, 5), ...(alternatives.indexOf(played) >= 5 ? [played] : [])],
   }
@@ -133,6 +188,8 @@ async function reviewCube(e: LogEntry, index: number, length: number, engine: Re
     best: shouldDouble ? doubleText : noText,
     loss,
     label: labelFor(loss),
+    cubeProbs: c.probs,
+    cubeText: c.text,
     alternatives: [
       { text: noText, equity: c.noDouble, loss: bestEq - c.noDouble },
       { text: `${doubleText}, take`, equity: c.doubleTake, loss: Math.max(0, bestEq - c.doubleTake) },
@@ -159,6 +216,8 @@ async function reviewResponse(e: LogEntry, index: number, length: number, engine
     best: c.doubleTake <= c.doubleDrop ? 'Take' : 'Pass',
     loss,
     label: labelFor(loss),
+    cubeProbs: c.probs,
+    cubeText: c.text,
     alternatives: [
       // shown from the responder's side: higher is better for them
       { text: 'Take', equity: -c.doubleTake, loss: c.doubleTake - bestForDoubler },
@@ -167,7 +226,7 @@ async function reviewResponse(e: LogEntry, index: number, length: number, engine
   }
 }
 
-function emptySummary(): PlayerSummary {
+export function emptySummary(): PlayerSummary {
   return { decisions: 0, totalLoss: 0, counts: { best: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 } }
 }
 

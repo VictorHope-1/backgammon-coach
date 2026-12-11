@@ -46,6 +46,8 @@ export interface GameState {
 }
 
 export interface MatchState {
+  /** Unique per match, for the saved history. */
+  id?: string
   length: number
   score: [number, number]
   crawfordUsed: boolean
@@ -72,8 +74,10 @@ function newGame(number: number, crawford: boolean): GameState {
   }
 }
 
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+
 export function newMatch(length: number): MatchState {
-  return { length, score: [0, 0], crawfordUsed: false, game: newGame(1, false), games: [] }
+  return { id: newId(), length, score: [0, 0], crawfordUsed: false, game: newGame(1, false), games: [] }
 }
 
 function withGame(m: MatchState, g: Partial<GameState>): MatchState {
