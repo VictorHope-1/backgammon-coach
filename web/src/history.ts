@@ -1,11 +1,42 @@
-// Saved game history, kept in the browser's localStorage. Every finished or
-// abandoned game is saved with its log; its review is saved once it has been run,
-// so reopening a past review doesn't need the engine.
+// Saved game history. Every finished or abandoned game is saved with its log; its
+// review is saved once it has been run, so reopening a past review doesn't need the
+// engine. It lives in the browser's localStorage; when signed in to the hosted app,
+// each change is also sent to the server, and the server's copy is loaded at sign-in.
 import type { GameState, MatchState } from './game/match'
 import { combineSummaries, type GameReview, type PlayerSummary } from './game/review'
 
-const KEY = 'bg-coach-history'
+const BASE_KEY = 'bg-coach-history'
 const MAX_GAMES = 200
+
+let account: string | null = null
+const key = () => (account ? `${BASE_KEY}:${account}` : BASE_KEY)
+
+/** Signed-in username (null when running locally without accounts). */
+export function setAccount(username: string | null) {
+  account = username
+}
+
+/** Replace the local copy with the server's history for the signed-in player. */
+export async function pullHistory() {
+  if (!account) return
+  const r = await fetch('/api/history', { credentials: 'same-origin' })
+  if (!r.ok) throw new Error(`history ${r.status}`)
+  const list = (await r.json()) as HistoryGame[]
+  list.sort((a, b) => a.savedAt - b.savedAt || a.number - b.number)
+  writeLocal(list)
+}
+
+function pushGames(games: HistoryGame[]) {
+  if (!account) return
+  for (const g of games) {
+    fetch(`/api/history/games/${encodeURIComponent(g.id)}`, {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(g),
+    }).catch(() => {}) // the local copy keeps it; it's sent again the next time the game changes
+  }
+}
 
 export interface HistoryGame {
   id: string // `${matchId}:${game number}`
@@ -27,19 +58,24 @@ export function matchIdOf(m: MatchState): string {
 
 export function loadHistory(): HistoryGame[] {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = localStorage.getItem(key())
     return raw ? (JSON.parse(raw) as HistoryGame[]) : []
   } catch {
     return []
   }
 }
 
-function store(list: HistoryGame[]) {
+function store(list: HistoryGame[], changed: HistoryGame[] = []) {
+  writeLocal(list)
+  pushGames(changed)
+}
+
+function writeLocal(list: HistoryGame[]) {
   let keep = list.slice(-MAX_GAMES)
   // if the browser runs out of room, drop the oldest games until it fits
   while (keep.length > 0) {
     try {
-      localStorage.setItem(KEY, JSON.stringify(keep))
+      localStorage.setItem(key(), JSON.stringify(keep))
       return
     } catch {
       keep = keep.slice(Math.max(1, Math.floor(keep.length / 10)))
@@ -56,7 +92,7 @@ export function recordMatch(m: MatchState) {
   )
   if (done.length === 0) return
   const list = loadHistory()
-  let changed = false
+  const changed = new Set<HistoryGame>()
   const lastNumber = done[done.length - 1].number
   for (const game of done) {
     const id = `${matchId}:${game.number}`
@@ -67,18 +103,19 @@ export function recordMatch(m: MatchState) {
       if (existing.game.log.length !== game.log.length) {
         delete existing.review // the game grew since it was reviewed
         existing.game = game
-        changed = true
+        changed.add(existing)
       }
       if (existing.abandoned !== abandoned) {
         existing.abandoned = abandoned
-        changed = true
+        changed.add(existing)
       }
       continue
     }
-    list.push({ id, matchId, matchLength: m.length, number: game.number, savedAt: Date.now(), score: m.score, abandoned, game })
-    changed = true
+    const h: HistoryGame = { id, matchId, matchLength: m.length, number: game.number, savedAt: Date.now(), score: m.score, abandoned, game }
+    list.push(h)
+    changed.add(h)
   }
-  if (changed) store(list)
+  if (changed.size > 0) store(list, [...changed])
 }
 
 /** Keep a finished review with its game. Alternatives' boards are dropped to save space. */
@@ -90,7 +127,7 @@ export function saveReview(id: string, review: GameReview) {
     ...review,
     decisions: review.decisions.map((d) => ({ ...d, alternatives: d.alternatives.map(({ position: _p, probs: _q, ...a }) => a) })),
   }
-  store(list)
+  store(list, [h])
 }
 
 export function savedReview(id: string): GameReview | undefined {
@@ -135,4 +172,5 @@ export function historyByMatch(list = loadHistory()): HistoryMatch[] {
 
 export function deleteMatch(matchId: string) {
   store(loadHistory().filter((h) => h.matchId !== matchId))
+  if (account) fetch(`/api/history/matches/${encodeURIComponent(matchId)}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {})
 }

@@ -63,6 +63,30 @@ All positions are from the point of view of the player on roll:
 | `POST /moves` | board, cube, match, `dice: [3, 1]`, `plies` (0–3, default 2) | every legal move, best first, with equity, `eqdiff` (loss against the best move) and the resulting board |
 | `POST /cube` | board, cube, match, `plies` | `noDouble`, `doubleTake`, `doubleDrop` equities for the doubler, gnubg's recommendation text and win/gammon probabilities |
 
+## Hosting it for friends
+
+`server/server.mjs` is a small Node server (no npm dependencies, Node 22+) for the hosted app. It:
+
+- serves the built web app,
+- handles accounts: username and password, and signing up needs the invite code in `INVITE_CODE`,
+- saves each player's game history and reviews in SQLite (`DATA_DIR/app.db`),
+- forwards `/engine/*` to gnubg for signed-in players only,
+- starts gnubg itself as a separate, unmodified process (`ENGINE_CMD`) and restarts it if it stops.
+
+Running locally with `npm run dev` has no server, so there's no sign-in and history stays in the browser,
+as before.
+
+The `Dockerfile` at the repo root builds everything into one image. To deploy on [Fly.io](https://fly.io):
+
+```
+fly launch --no-deploy --copy-config   # pick an app name; keep the volume mount
+fly volumes create bgc_data --size 1
+fly secrets set INVITE_CODE=choose-something
+fly deploy
+```
+
+The machine stops when nobody is playing and starts again on the next visit, which takes a few seconds.
+
 ## Running it locally
 
 1. Start the engine, either with Docker:

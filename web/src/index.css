@@ -1,1 +1,55 @@
-body { margin: 0; background: #f6f5f2; }
+/* Design tokens and base styles. Component styles live in App.css. */
+:root {
+  color-scheme: dark;
+  --bg: #0e1014;
+  --surface: #161920;
+  --surface-2: #1c2029;
+  --surface-3: #252a35;
+  --border: #272c37;
+  --border-strong: #363c4a;
+  --text: #e8ebf0;
+  --text-2: #a9b0bc;
+  --text-3: #767e8c;
+  --accent: #36c48f;
+  --accent-strong: #26a877;
+  --accent-soft: rgba(54, 196, 143, 0.14);
+  --warn: #f2b84b;
+  --warn-soft: rgba(242, 184, 75, 0.12);
+  --danger: #ef5d5d;
+  --danger-soft: rgba(239, 93, 93, 0.12);
+
+  /* review labels */
+  --l-best: #36c48f;
+  --l-good: #8acfa8;
+  --l-inaccuracy: #f2c94c;
+  --l-mistake: #f39a45;
+  --l-blunder: #ef5d5d;
+  --l-forced: #767e8c;
+
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.5);
+  --appbar-h: 60px;
+
+  font-family: Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); min-height: 100vh; }
+h1, h2, h3 { margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+code, .mono { font-family: 'JetBrains Mono', 'Cascadia Mono', ui-monospace, Consolas, monospace; }
+.num, .tabular { font-variant-numeric: tabular-nums; }
+::selection { background: var(--accent-soft); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 10px; border: 2px solid var(--surface); }
+::-webkit-scrollbar-track { background: transparent; }
