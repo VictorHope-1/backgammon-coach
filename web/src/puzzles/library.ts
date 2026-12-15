@@ -2,7 +2,7 @@
 // best, verified at 2-ply and 3-ply (tools/puzzles/). Loaded once from
 // /puzzles/library.json and cached by the service worker for offline use.
 import type { Cube, Dice } from '../game/match'
-import type { Position, Side } from '../game/rules'
+import { applyStep, BAR, OFF, type Position, type Side } from '../game/rules'
 
 /** Raw library entry, as written by tools/puzzles/build.py. */
 interface RawPuzzle {
@@ -12,7 +12,7 @@ interface RawPuzzle {
   th: string[]
   b: string
   d?: [number, number]
-  mv?: [string, number, number[], string][]
+  mv?: [string, number, number[], string?][]
   n?: number
   cv?: number
   co?: 'c' | 'm'
@@ -94,8 +94,8 @@ function decode(r: RawPuzzle): Puzzle {
       dice: r.d!,
       legalCount: r.n ?? r.mv!.length,
       moves: r.mv!.map(([text, equity, probs, b]) => {
-        const [o, m] = board(b)
-        return { text, equity, loss: Math.max(0, best - equity), probs, position: [m, o] as Position }
+        const position: Position = b ? [board(b)[1], board(b)[0]] : applyMoveText([mover, opp], text)
+        return { text, equity, loss: Math.max(0, best - equity), probs, position }
       }),
     }
   }
@@ -117,6 +117,23 @@ function decode(r: RawPuzzle): Puzzle {
     verdict: r.vt ?? '',
     doublerProbs: r.p ?? [],
   }
+}
+
+/**
+ * Apply a move in gnubg's notation ("13/7* 8/7", "bar/22 6/off", "8/4(2)", or a hit on the way like 24/20* then /16)
+ * for player 0. Each hop moves one checker; a hit is wherever a single opposing
+ * checker stands on a landing point (gnubg writes the in-between point when a hit
+ * happens on the way, so a plain "24/14" never passes over a hit).
+ */
+export function applyMoveText(pos: Position, text: string): Position {
+  let p = pos
+  for (const token of text.trim().split(/\s+/)) {
+    const m = /^(.*?)(?:\((\d)\))?$/.exec(token)!
+    const times = m[2] ? Number(m[2]) : 1
+    const pts = m[1].replace(/\*/g, '').split('/').map((x) => (x === 'bar' ? BAR : x === 'off' ? OFF : Number(x)))
+    for (let t = 0; t < times; t++) for (let i = 0; i + 1 < pts.length; i++) p = applyStep(p, 0, pts[i], pts[i + 1]).pos
+  }
+  return p
 }
 
 let loading: Promise<Puzzle[]> | null = null

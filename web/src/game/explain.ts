@@ -85,7 +85,7 @@ export function explainMove(d: ReviewedDecision, otherName?: string): string[] {
   const hitBest = best[opp][24] - before[opp][24]
   const hitPlayed = played[opp][24] - before[opp][24]
   if (hitBest > hitPlayed) {
-    notes.push(`${subject()} hits ${hitBest === 1 ? 'a checker' : plural(hitBest, 'checker')}, sending it back${hitPlayed > 0 ? ` (${yours} only hit ${hitPlayed})` : ''}.`)
+    notes.push(`${subject()} hits ${hitBest === 1 ? 'a checker, sending it back' : `${plural(hitBest, 'checker')}, sending them back`}${hitPlayed > 0 ? ` (${yours} only hit ${hitPlayed})` : ''}.`)
   } else if (hitPlayed > hitBest) {
     notes.push(`Hitting wasn't worth the risk here: the best move doesn't hit${hitBest > 0 ? ' as many' : ''}.`)
   }

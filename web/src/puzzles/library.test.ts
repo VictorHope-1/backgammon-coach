@@ -23,6 +23,8 @@ describe('puzzle library', () => {
       expect(p.position[0].reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(15)
       const legal = new Set(legalPlays(p.position, 0, p.dice).map((x) => positionKey(x.position)))
       for (const m of p.moves) expect(legal.has(positionKey(m.position)), `${p.id} ${m.text}`).toBe(true)
+      // each listed move is a different position (the notation was read correctly)
+      expect(new Set(p.moves.map((m) => positionKey(m.position))).size, p.id).toBe(p.moves.length)
       expect(p.moves[1].loss).toBeGreaterThanOrEqual(0.039)
     }
   })

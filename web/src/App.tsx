@@ -24,6 +24,7 @@ import {
 } from './game/match'
 import { pipCount, stepsToText } from './game/rules'
 import { useMoveInput } from './useMoveInput'
+import { useProgress } from './puzzles/progress'
 
 const BASE_SAVE_KEY = 'bg-coach-match'
 const HUMAN = 0 as const
@@ -352,6 +353,22 @@ export default function App({ user }: AppProps) {
   )
 }
 
+function PuzzlePromo() {
+  const progress = useProgress()
+  return (
+    <section className="card dailyCard">
+      <div className="eyebrow">Puzzles</div>
+      <div className="dailyTitle">Find the best move</div>
+      <div className="muted">
+        Thousands of positions checked by gnubg, with answers and explanations. Your puzzle rating: <strong>{progress.rating}</strong>.
+      </div>
+      <a className="btn primary block" href="#/puzzles">
+        <Icon name="puzzle" /> Solve puzzles
+      </a>
+    </section>
+  )
+}
+
 function EngineOffline() {
   return (
     <Alert tone="warn">
@@ -586,7 +603,9 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
           </section>
         </div>
 
-        <aside className="card howItWorks">
+        <aside className="hubSide">
+        <PuzzlePromo />
+        <section className="card howItWorks">
           <div className="eyebrow">How coaching works</div>
           <ol>
             <li>
@@ -620,6 +639,7 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
             <span className="badge mistake">Mistake</span>
             <span className="badge blunder">Blunder</span>
           </div>
+        </section>
         </aside>
       </main>
     </div>

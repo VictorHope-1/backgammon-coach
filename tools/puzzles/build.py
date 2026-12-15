@@ -12,6 +12,7 @@ from statistics import NormalDist
 
 MAX_GAP = 0.6      # checker plays where every alternative loses this much are too obvious
 CUBE_MAX = 0.45    # same for cube margins
+CUBE_CAP = 900     # most puzzles kept per cube answer type (they outnumber checker plays)
 
 
 def dec(b):
@@ -171,13 +172,19 @@ def main(paths):
                     continue
                 c["themes"] = cube_themes(c)
                 cubes.append(c)
+    # Cube candidates come up far more often than checker plays: keep a sample of each
+    # answer type (ids are hashes, so sorting by id is a fair shuffle).
+    by_type = {}
+    for c in sorted(cubes, key=lambda c: c["id"]):
+        by_type.setdefault(c["themes"][0], []).append(c)
+    cubes = [c for group in by_type.values() for c in group[:CUBE_CAP]]
     rate(moves, checker_raw)
     rate(cubes, cube_raw)
     out = []
     for c in moves:
         out.append({
             "id": c["id"], "k": "m", "r": c["rating"], "th": c["themes"], "b": c["board"], "d": c["dice"],
-            "mv": [[m["m"], round(m["eq"], 3), m["p"], m["b"]] for m in c["moves"][:8]],
+            "mv": [[m["m"], round(m["eq"], 3), m["p"]] for m in c["moves"][:8]],
             "n": c["nlegal"],
         })
     for c in cubes:
