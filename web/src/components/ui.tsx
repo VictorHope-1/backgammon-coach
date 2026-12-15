@@ -52,15 +52,17 @@ export function AppBar({ engineOk, crumbs, actions }: { engineOk?: boolean | nul
 /** Play / Puzzles tabs: in the app bar on wide screens, a bottom tab bar on phones. */
 function MainNav() {
   const route = useRoute()
-  const puzzles = route.page !== 'play'
+  const section = route.page === 'play' ? 'play' : route.page === 'learn' || route.page === 'lesson' ? 'learn' : 'puzzles'
+  const tab = (id: string, href: string, icon: 'play' | 'puzzle' | 'book', label: string) => (
+    <a href={href} className={section === id ? 'on' : ''} aria-current={section === id ? 'page' : undefined}>
+      <Icon name={icon} size={18} /> <span>{label}</span>
+    </a>
+  )
   const links = (
     <>
-      <a href="#/" className={puzzles ? '' : 'on'} aria-current={puzzles ? undefined : 'page'}>
-        <Icon name="play" size={18} /> <span>Play</span>
-      </a>
-      <a href="#/puzzles" className={puzzles ? 'on' : ''} aria-current={puzzles ? 'page' : undefined}>
-        <Icon name="puzzle" size={18} /> <span>Puzzles</span>
-      </a>
+      {tab('play', '#/', 'play', 'Play')}
+      {tab('puzzles', '#/puzzles', 'puzzle', 'Puzzles')}
+      {tab('learn', '#/learn', 'book', 'Learn')}
     </>
   )
   return (
@@ -108,7 +110,7 @@ export function Alert({ tone = 'warn', children }: { tone?: 'warn' | 'danger' | 
   )
 }
 
-export function Icon({ name, size = 16 }: { name: 'back' | 'prev' | 'next' | 'trash' | 'flag' | 'play' | 'chart' | 'puzzle' | 'check' | 'x' | 'bulb' | 'list' | 'fire'; size?: number }) {
+export function Icon({ name, size = 16 }: { name: 'back' | 'prev' | 'next' | 'trash' | 'flag' | 'play' | 'chart' | 'puzzle' | 'check' | 'x' | 'bulb' | 'list' | 'fire' | 'book' | 'lock'; size?: number }) {
   const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
@@ -125,6 +127,8 @@ export function Icon({ name, size = 16 }: { name: 'back' | 'prev' | 'next' | 'tr
       {name === 'check' && <path d="M5 12.5 L10 17.5 L19 7" {...p} />}
       {name === 'x' && <path d="M6 6 L18 18 M18 6 L6 18" {...p} />}
       {name === 'bulb' && <path d="M9 18 H15 M10 21 H14 M12 3 A6 6 0 0 0 8 13.5 C9 14.5 9 15.5 9 16 H15 C15 15.5 15 14.5 16 13.5 A6 6 0 0 0 12 3 Z" {...p} />}
+      {name === 'book' && <path d="M4 5 A2 2 0 0 1 6 3 H20 V19 H6 A2 2 0 0 0 4 21 Z M4 21 A2 2 0 0 1 6 19 M8 7 H16" {...p} />}
+      {name === 'lock' && <path d="M6 11 H18 V21 H6 Z M8 11 V8 A4 4 0 0 1 16 8 V11" {...p} />}
       {name === 'list' && <path d="M8 6 H20 M8 12 H20 M8 18 H20 M4 6 H4.01 M4 12 H4.01 M4 18 H4.01" {...p} />}
       {name === 'fire' && <path d="M12 3 C13 7 17 8 17 13.5 A5 5 0 0 1 7 13.5 C7 11 8.5 9.5 9.5 9 C9.5 11 10.5 12 11.5 12 C11.5 8.5 11 5.5 12 3 Z" {...p} />}
     </svg>

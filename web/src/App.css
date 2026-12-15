@@ -445,9 +445,9 @@ a.btn { text-decoration: none; }
 
 /* phones: the move buttons go straight under the board, the two players side by side */
 @media (max-width: 720px) {
-  .play:not(.puzzlePage) .sidebar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .play:not(.puzzlePage) .sidebar > .control { grid-column: 1 / -1; order: -1; }
-  .play:not(.puzzlePage) .sidebar > .matchInfo, .play:not(.puzzlePage) .sidebar > .sidebarFooter { grid-column: 1 / -1; }
+  .play:not(.puzzlePage):not(.lessonPage) .sidebar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .play:not(.puzzlePage):not(.lessonPage) .sidebar > .control { grid-column: 1 / -1; order: -1; }
+  .play:not(.puzzlePage):not(.lessonPage) .sidebar > .matchInfo, .play:not(.puzzlePage):not(.lessonPage) .sidebar > .sidebarFooter { grid-column: 1 / -1; }
   .play .player { padding: 10px 12px; gap: 10px; }
   .play .player .avatar { width: 28px; height: 28px; }
   .play .playerScore { font-size: 1.4rem; }
@@ -460,3 +460,70 @@ a.btn { text-decoration: none; }
 }
 .field input.pinInput { letter-spacing: 0.4em; font-size: 1.2rem; }
 .field input.pinInput::placeholder { letter-spacing: normal; font-size: 0.95rem; }
+
+/* ---------- Learn ---------- */
+.lessonGlow { fill: var(--warn); opacity: 0.32; pointer-events: none; animation: targetPulse 1.6s ease-in-out infinite; }
+.learnPage { max-width: 860px; display: flex; flex-direction: column; gap: 24px; }
+.learnHero p { margin-bottom: 16px; }
+.learnBar { height: 8px; border-radius: 8px; background: var(--surface-3); overflow: hidden; margin-bottom: 20px; max-width: 560px; }
+.learnBar span { display: block; height: 100%; background: var(--accent); border-radius: 8px; transition: width 0.3s; }
+.tree { list-style: none; margin: 0; padding: 0; position: relative; display: flex; flex-direction: column; gap: 12px; }
+.tree::before { content: ''; position: absolute; left: 39px; top: 24px; bottom: 24px; width: 3px; background: var(--surface-3); border-radius: 3px; }
+.treeItem {
+  position: relative; width: 100%; font: inherit; color: var(--text); text-align: left; text-decoration: none; cursor: pointer;
+  display: grid; grid-template-columns: 48px 1fr auto; gap: 16px; align-items: center;
+  padding: 14px 18px 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  transition: border-color 0.15s, background 0.15s;
+}
+.treeItem:hover { border-color: var(--border-strong); background: var(--surface-2); }
+.tree li.current .treeItem { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.treeItem > svg { color: var(--text-3); }
+.treeNode {
+  width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-weight: 750; font-size: 1.05rem;
+  background: var(--surface-3); color: var(--text-2); border: 3px solid var(--surface); box-shadow: 0 0 0 1px var(--border-strong);
+}
+.treeNode.done { background: var(--accent); color: #07140e; box-shadow: none; }
+.treeNode.next { background: var(--accent-soft); color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.treeText { display: flex; flex-direction: column; min-width: 0; }
+.treeTitle { font-weight: 650; }
+.treeBlurb { font-size: 0.86rem; color: var(--text-2); }
+.treeMeta { font-size: 0.76rem; color: var(--text-3); margin-top: 2px; }
+
+.lessonCard { padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+.lessonCard p { margin: 0; color: var(--text-2); font-size: 0.93rem; }
+.lessonTitle { font-size: 1.2rem; }
+.lessonNav { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.stepDots { display: flex; gap: 6px; justify-content: center; }
+.stepDots span { width: 8px; height: 8px; border-radius: 50%; background: var(--surface-3); }
+.stepDots span.past { background: color-mix(in srgb, var(--accent) 50%, var(--surface-3)); }
+.stepDots span.on { background: var(--accent); width: 22px; border-radius: 8px; }
+.centerHint { text-align: center; margin-top: 0; }
+.lessonResult { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: var(--radius); font-size: 0.9rem; }
+.lessonResult > span { flex: 1 1 200px; }
+.lessonResult.ok { background: var(--accent-soft); color: #9fe5c7; }
+.lessonResult.bad { background: color-mix(in srgb, var(--l-mistake) 14%, transparent); color: #f7c08e; }
+.quizOptions { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.quizOption {
+  font: inherit; text-align: left; color: var(--text); cursor: pointer; padding: 12px 14px; border-radius: var(--radius);
+  background: var(--surface-2); border: 1px solid var(--border-strong); transition: border-color 0.15s, background 0.15s;
+}
+.quizOption:hover:not(:disabled) { border-color: var(--accent); }
+.quizOption.right { border-color: var(--accent); background: var(--accent-soft); }
+.quizOption.wrong { border-color: var(--l-mistake); background: color-mix(in srgb, var(--l-mistake) 12%, transparent); }
+.quizOption:disabled { cursor: default; }
+.noBoard { aspect-ratio: 960 / 760; display: grid; place-items: center; color: var(--text-3); }
+.practiceHint { font-size: 0.88rem; color: var(--text-2); }
+.practiceHint svg { color: var(--warn); vertical-align: -3px; }
+.practiceDone { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: var(--radius); background: var(--accent-soft); font-size: 0.88rem; color: var(--text-2); }
+.practiceDone strong { color: var(--text); }
+.welcome { max-width: 440px; text-align: center; }
+.welcomeIcon { width: 56px; height: 56px; margin: 0 auto 12px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.welcomeActions { display: flex; flex-direction: column; gap: 8px; }
+.welcomeNote { font-size: 0.82rem; margin: 12px 0 0 !important; }
+@media (max-width: 720px) {
+  .tree::before { left: 35px; }
+  .treeItem { grid-template-columns: 40px 1fr auto; gap: 12px; padding: 12px 14px; }
+  .treeNode { width: 40px; height: 40px; font-size: 0.95rem; }
+  .lessonPage .sidebar { display: flex; }
+  .mainNav a, .tabBar a { padding: 0 8px; }
+}

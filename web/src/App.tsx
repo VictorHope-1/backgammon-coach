@@ -7,7 +7,9 @@ import { AccuracyBadge, Review } from './components/Review'
 import { Alert, AppBar, Icon, useConfirm } from './components/ui'
 import { accuracy, combineSummaries, performanceRating, ratingName } from './game/review'
 import { deleteMatch, historyByMatch, loadHistory, matchIdOf, recordMatch, type HistoryMatch } from './history'
-import { engineHealthy } from './engine'
+import { engineHealthy, rankMoves } from './engine'
+import { PRACTICE_FLAG } from './learn/Learn'
+import { completeLesson } from './learn/progress'
 import {
   abandonMatch,
   canDouble,
@@ -60,6 +62,35 @@ export default function App({ user }: AppProps) {
   useEffect(() => {
     engineHealthy().then(setEngineOk)
   }, [])
+
+  // Started from the Learn tab: a 1-point practice game with hints.
+  useEffect(() => {
+    if (sessionStorage.getItem(PRACTICE_FLAG) !== '1') return
+    sessionStorage.removeItem(PRACTICE_FLAG)
+    const start = async () => {
+      const cur = load(SAVE_KEY)
+      if (cur && cur.game.phase !== 'matchOver') {
+        const ok = await ask({
+          title: 'Start the practice game?',
+          body: 'You have a match in progress. Starting the practice game abandons it; its games stay in your history.',
+          confirmText: 'Abandon and practise',
+          danger: true,
+        })
+        if (!ok) return
+        recordMatch(abandonMatch(cur))
+      }
+      setReviewing(null)
+      setMatch({ ...newMatch(1), practice: true })
+    }
+    start()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const [hint, setHint] = useState<string | null>(null)
+  useEffect(() => setHint(null), [match?.game.dice, match?.game.turn])
+  useEffect(() => {
+    if (match?.practice && match.game.phase === 'matchOver') completeLesson('practice')
+  }, [match?.practice, match?.game.phase])
 
   useEffect(() => {
     if (match) {
@@ -192,8 +223,8 @@ export default function App({ user }: AppProps) {
         engineOk={engineOk}
         crumbs={
           <>
-            <strong>{match.length}-point match</strong>
-            <span>Game {g.number}</span>
+            <strong>{match.practice ? 'Practice game' : `${match.length}-point match`}</strong>
+            {!match.practice && <span>Game {g.number}</span>}
             {g.crawford && <span className="badge neutral">Crawford</span>}
           </>
         }
@@ -279,6 +310,31 @@ export default function App({ user }: AppProps) {
                 </button>
               </div>
             )}
+            {match.practice && humanMoving && !noMoves && (
+              <div className="practiceHint">
+                {hint ? (
+                  <span>
+                    <Icon name="bulb" /> gnubg would play <strong className="mono">{hint}</strong>
+                  </span>
+                ) : (
+                  <button
+                    className="btn ghost sm"
+                    onClick={async () => {
+                      setHint('…')
+                      try {
+                        const best = await rankMoves(match, HUMAN, g.dice!, 0)
+                        setHint(best[0]?.move ?? 'no move')
+                      } catch {
+                        setHint(null)
+                        setError("The hint couldn't load. Check the engine is online.")
+                      }
+                    }}
+                  >
+                    <Icon name="bulb" /> Hint: what would gnubg play?
+                  </button>
+                )}
+              </div>
+            )}
             {humanMoving && !noMoves && (
               <div className="btnRow">
                 <button className="btn primary lg" disabled={!complete} onClick={confirm}>
@@ -297,6 +353,15 @@ export default function App({ user }: AppProps) {
                 <button className="btn secondary lg" onClick={() => setReviewing(gameId(g.number))}>
                   <Icon name="chart" /> Review
                 </button>
+              </div>
+            )}
+            {g.phase === 'matchOver' && match.practice && (
+              <div className="practiceDone">
+                <strong>Practice game finished: course complete!</strong>
+                <span>Review the game to see gnubg's verdict on every move, or start a real match.</span>
+                <a className="btn secondary block" href="#/learn">
+                  <Icon name="book" /> Back to Learn
+                </a>
               </div>
             )}
             {g.phase === 'matchOver' && (

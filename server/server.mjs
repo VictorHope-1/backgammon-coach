@@ -49,6 +49,11 @@ db.exec(`
     failures INTEGER NOT NULL,
     locked_until INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS learn_progress (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS puzzle_progress (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     data TEXT NOT NULL,
@@ -85,6 +90,11 @@ const q = {
      ON CONFLICT (username) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until`,
   ),
   clearLock: db.prepare('DELETE FROM login_locks WHERE username = ?'),
+  learn: db.prepare('SELECT data FROM learn_progress WHERE user_id = ?'),
+  putLearn: db.prepare(
+    `INSERT INTO learn_progress (user_id, data, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`,
+  ),
   puzzles: db.prepare('SELECT data FROM puzzle_progress WHERE user_id = ?'),
   putPuzzles: db.prepare(
     `INSERT INTO puzzle_progress (user_id, data, updated_at) VALUES (?, ?, ?)
@@ -260,6 +270,19 @@ async function api(req, res, path) {
     const rows = q.games.all(user.id)
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
     return res.end(`[${rows.map((r) => r.data).join(',')}]`)
+  }
+
+  // learning path: lessons done, and whether the player chose to learn or skip
+  if (path === '/api/learn' && req.method === 'GET') {
+    const row = q.learn.get(user.id)
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+    return res.end(row ? row.data : 'null')
+  }
+  if (path === '/api/learn' && req.method === 'PUT') {
+    const p = await readJson(req)
+    if (!p || typeof p.done !== 'object' || typeof p.updatedAt !== 'number') return send(res, 400, { error: 'bad progress' })
+    q.putLearn.run(user.id, JSON.stringify(p), Date.now())
+    return send(res, 200, { ok: true })
   }
 
   // puzzle rating and attempts: one JSON document per player (web/src/puzzles/progress.ts)

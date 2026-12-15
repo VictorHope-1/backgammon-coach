@@ -32,6 +32,8 @@ interface Props {
   targets: Set<number> // clickable destinations (0 = off)
   onSource: (n: number) => void
   onTarget: (n: number) => void
+  /** Points to light up (lessons). */
+  highlight?: number[]
   /** Tray labels for [you, opponent]. */
   names?: [string, string]
 }
@@ -128,6 +130,7 @@ export function Board(p: Props) {
           <g key={n}>
             <path d={d} className="point" fill={n % 2 ? ref('ptL') : ref('ptD')} />
             {p.targets.has(n) && <path d={d} className="targetGlow" />}
+            {p.highlight?.includes(n) && <path d={d} className="lessonGlow" />}
             <text x={x + W / 2} y={top ? TOP - 5 : BOTTOM + 15} className="pointnum" textAnchor="middle">
               {n}
             </text>

@@ -7,12 +7,16 @@ import { AccountContext } from './components/ui'
 import { pullHistory, setAccount } from './history'
 import { useRoute } from './nav'
 import Puzzles from './puzzles/Puzzles'
-import { setPuzzleAccount } from './puzzles/progress'
+import { getProgress, setPuzzleAccount } from './puzzles/progress'
+import Learn, { Welcome } from './learn/Learn'
+import { decide, getLearn, setLearnAccount, useLearn } from './learn/progress'
+import { loadHistory } from './history'
 
 export default function Root() {
   const [auth, setAuth] = useState<AuthState | null>(null)
   const [ready, setReady] = useState(false)
   const route = useRoute()
+  const learn = useLearn()
 
   useEffect(() => {
     checkAuth().then(setAuth)
@@ -23,8 +27,14 @@ export default function Root() {
     let cancelled = false
     const user = auth.mode === 'signedIn' ? auth.username : null
     setAccount(user)
-    const load = Promise.all([user ? pullHistory() : Promise.resolve(), setPuzzleAccount(user)])
-    load.catch(() => {}).finally(() => !cancelled && setReady(true))
+    const load = Promise.all([user ? pullHistory() : Promise.resolve(), setPuzzleAccount(user), setLearnAccount(user)])
+    load
+      .catch(() => {})
+      .finally(() => {
+        // Players who have already played or solved puzzles don't need the beginner welcome.
+        if (!getLearn().decided && (loadHistory().length > 0 || Object.keys(getProgress().first).length > 0)) decide()
+        if (!cancelled) setReady(true)
+      })
     return () => {
       cancelled = true
     }
@@ -46,7 +56,14 @@ export default function Root() {
   }
   return (
     <AccountContext.Provider value={{ user, onSignOut }}>
-      {route.page === 'play' ? <App key={user ?? 'local'} user={user} /> : <Puzzles route={route} />}
+      {route.page === 'play' ? (
+        <App key={user ?? 'local'} user={user} />
+      ) : route.page === 'learn' || route.page === 'lesson' ? (
+        <Learn route={route} />
+      ) : (
+        <Puzzles route={route} />
+      )}
+      {!learn.decided && route.page !== 'lesson' && route.page !== 'learn' && <Welcome />}
     </AccountContext.Provider>
   )
 }

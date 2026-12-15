@@ -38,6 +38,15 @@ Moves with only one legal play are marked *Forced*.
   saved reviews reopen without the engine. The review lives in `web/src/game/review.ts`
 and the screen in `web/src/components/Review.tsx`.
 
+### Learn (beginners)
+
+The **Learn** tab is a short course: the board and goal, moving, doubles, hitting and the bar,
+bearing off, gammons, the doubling cube and good opening moves, with moves to try on the board
+(checked against a goal) and quick quizzes, ending in a 1-point practice game against gnubg with a
+"what would gnubg play?" hint button. A new account is offered the course on first open (Learn or
+Skip); players who already have games or puzzle attempts aren't asked. Lessons live in
+`web/src/learn/lessons.ts`; `lessons.test.ts` checks every exercise can be solved.
+
 ### Puzzles
 
 The **Puzzles** tab has thousands of positions where one answer is clearly best: checker plays,
