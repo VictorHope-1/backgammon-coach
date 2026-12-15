@@ -458,3 +458,5 @@ a.btn { text-decoration: none; }
   .play .playerName .badge { display: none; }
   .play .playerName { font-size: 0.92rem; }
 }
+.field input.pinInput { letter-spacing: 0.4em; font-size: 1.2rem; }
+.field input.pinInput::placeholder { letter-spacing: normal; font-size: 0.95rem; }

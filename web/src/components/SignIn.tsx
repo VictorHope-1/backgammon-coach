@@ -41,16 +41,21 @@ export function SignIn({ invite, onSignedIn }: { invite: boolean; onSignedIn: (u
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
         </label>
         <label className="field">
-          <span>Password</span>
+          <span>PIN</span>
           <input
             type="password"
+            inputMode="numeric"
+            className="pinInput"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => setPassword(mode === 'up' ? e.target.value.replace(/\D/g, '').slice(0, 4) : e.target.value)}
             autoComplete={mode === 'in' ? 'current-password' : 'new-password'}
-            minLength={mode === 'up' ? 8 : undefined}
+            pattern={mode === 'up' ? '[0-9]{4}' : undefined}
+            maxLength={mode === 'up' ? 4 : 200}
+            placeholder="4 numbers"
+            title={mode === 'up' ? 'Exactly 4 numbers' : undefined}
             required
           />
-          {mode === 'up' && <small>At least 8 characters.</small>}
+          {mode === 'up' && <small>Pick 4 numbers you'll remember. After 5 wrong tries the account locks for a while.</small>}
         </label>
         {mode === 'up' && (
           <label className="field">

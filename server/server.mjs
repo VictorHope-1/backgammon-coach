@@ -44,6 +44,11 @@ db.exec(`
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     expires_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS login_locks (
+    username TEXT PRIMARY KEY COLLATE NOCASE,
+    failures INTEGER NOT NULL,
+    locked_until INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS puzzle_progress (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     data TEXT NOT NULL,
@@ -74,6 +79,12 @@ const q = {
      ON CONFLICT (user_id, id) DO UPDATE SET match_id = excluded.match_id, data = excluded.data, updated_at = excluded.updated_at`,
   ),
   dropMatch: db.prepare('DELETE FROM games WHERE user_id = ? AND match_id = ?'),
+  lock: db.prepare('SELECT failures, locked_until FROM login_locks WHERE username = ?'),
+  putLock: db.prepare(
+    `INSERT INTO login_locks (username, failures, locked_until) VALUES (?, ?, ?)
+     ON CONFLICT (username) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until`,
+  ),
+  clearLock: db.prepare('DELETE FROM login_locks WHERE username = ?'),
   puzzles: db.prepare('SELECT data FROM puzzle_progress WHERE user_id = ?'),
   putPuzzles: db.prepare(
     `INSERT INTO puzzle_progress (user_id, data, updated_at) VALUES (?, ?, ?)
@@ -115,7 +126,7 @@ function startSession(res, userId) {
   res.setHeader('Set-Cookie', cookie('bgc_session', token, SESSION_DAYS * 86400))
 }
 
-// Slow down password guessing: at most 10 failed attempts per IP per 15 minutes.
+// Slow down guessing from one address: at most 10 failed attempts per IP per 15 minutes.
 const failures = new Map()
 function tooManyFailures(ip) {
   const f = failures.get(ip)
@@ -125,6 +136,36 @@ function noteFailure(ip) {
   const f = failures.get(ip)
   if (!f || Date.now() - f.since > 15 * 60_000) failures.set(ip, { count: 1, since: Date.now() })
   else f.count++
+}
+
+// Accounts sign in with a 4-digit PIN, which is only 10,000 guesses, so each account
+// also locks after wrong PINs: 5 wrong = 15 minutes, and the lock doubles with every
+// further 5 (30 min, 1 h, ...) up to a day. Kept in the database, so a restart or the
+// machine going to sleep doesn't reset it. A correct PIN clears it.
+const PIN = /^[0-9]{4}$/
+const LOCK_EVERY = 5
+const LOCK_BASE_MS = 15 * 60_000
+const LOCK_MAX_MS = 24 * 3600_000
+
+function accountLockedFor(username) {
+  const l = q.lock.get(username)
+  return l && l.locked_until > Date.now() ? l.locked_until - Date.now() : 0
+}
+
+function noteWrongPin(username) {
+  const l = q.lock.get(username)
+  const failures = (l?.failures ?? 0) + 1
+  let until = l?.locked_until ?? 0
+  if (failures % LOCK_EVERY === 0) {
+    const ms = Math.min(LOCK_MAX_MS, LOCK_BASE_MS * 2 ** (failures / LOCK_EVERY - 1))
+    until = Date.now() + ms
+  }
+  q.putLock.run(username, failures, until)
+}
+
+function waitText(ms) {
+  const min = Math.ceil(ms / 60_000)
+  return min >= 90 ? `${Math.ceil(min / 60)} hours` : `${min} minute${min === 1 ? '' : 's'}`
 }
 
 // ---------- helpers ----------
@@ -174,8 +215,8 @@ async function api(req, res, path) {
     if (typeof username !== 'string' || !/^[A-Za-z0-9_.-]{3,20}$/.test(username)) {
       return send(res, 400, { error: 'Pick a username of 3 to 20 letters, numbers, dots, dashes or underscores.' })
     }
-    if (typeof password !== 'string' || password.length < 8 || password.length > 200) {
-      return send(res, 400, { error: 'Use a password of at least 8 characters.' })
+    if (typeof password !== 'string' || !PIN.test(password)) {
+      return send(res, 400, { error: 'Your PIN must be exactly 4 numbers.' })
     }
     if (q.userByName.get(username)) return send(res, 409, { error: 'That username is taken.' })
     const r = q.addUser.run(username, await hashPassword(password), Date.now())
@@ -187,10 +228,17 @@ async function api(req, res, path) {
     const { username, password } = await readJson(req)
     if (tooManyFailures(ip)) return send(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' })
     const u = typeof username === 'string' ? q.userByName.get(username) : null
-    if (!u || typeof password !== 'string' || !(await checkPassword(password, u.password_hash))) {
+    const locked = u ? accountLockedFor(u.username) : 0
+    if (locked) return send(res, 429, { error: `Too many wrong PINs. This account is locked for ${waitText(locked)}.` })
+    if (!u || typeof password !== 'string' || password.length > 200 || !(await checkPassword(password, u.password_hash))) {
       noteFailure(ip)
-      return send(res, 401, { error: 'Wrong username or password.' })
+      if (u) noteWrongPin(u.username)
+      const nowLocked = u ? accountLockedFor(u.username) : 0
+      return send(res, nowLocked ? 429 : 401, {
+        error: nowLocked ? `Too many wrong PINs. This account is locked for ${waitText(nowLocked)}.` : 'Wrong username or PIN.',
+      })
     }
+    q.clearLock.run(u.username)
     startSession(res, u.id)
     return send(res, 200, { username: u.username })
   }

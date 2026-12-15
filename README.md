@@ -102,7 +102,7 @@ All positions are from the point of view of the player on roll:
 `server/server.mjs` is a small Node server (no npm dependencies, Node 22+) for the hosted app. It:
 
 - serves the built web app,
-- handles accounts: username and password, and signing up needs the invite code in `INVITE_CODE`,
+- handles accounts: username and a 4-digit PIN (5 wrong PINs lock the account for 15 minutes, doubling each time after that, up to a day), and signing up needs the invite code in `INVITE_CODE`,
 - saves each player's game history and reviews in SQLite (`DATA_DIR/app.db`),
 - forwards `/engine/*` to gnubg for signed-in players only,
 - starts gnubg itself as a separate, unmodified process (`ENGINE_CMD`) and restarts it if it stops.
