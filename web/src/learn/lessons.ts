@@ -55,7 +55,7 @@ export const LESSONS: Lesson[] = [
   {
     id: 'board',
     title: 'The board and the goal',
-    blurb: 'Where the checkers start, which way they move, and how you win.',
+    blurb: 'Where the checkers start and how you win.',
     steps: [
       {
         kind: 'info',
@@ -109,7 +109,7 @@ export const LESSONS: Lesson[] = [
   {
     id: 'moving',
     title: 'Moving checkers',
-    blurb: 'Using the two dice, open and blocked points.',
+    blurb: 'How the dice work and where you can land.',
     steps: [
       {
         kind: 'info',
@@ -152,15 +152,15 @@ export const LESSONS: Lesson[] = [
         dice: [3, 1],
         goal: (p) => made(p, 5),
         hint: 'Move one checker from 8 with the 3 and one from 6 with the 1.',
-        success: 'Perfect: 8/5 6/5 makes the 5-point, the best opening move of all.',
+        success: 'Nice. 8/5 6/5 makes your 5-point, which is why 3-1 is the best opening roll there is.',
       },
       {
         kind: 'quiz',
         title: 'Using the whole roll',
         text: ['You must use both dice if you legally can. What if only one of them can be played?'],
-        options: ['You lose the whole turn', 'You play that one; if either could be played but not both, you must play the larger', 'You may choose not to move'],
+        options: ['You lose the whole turn', 'You play that one. If you could play either but not both, it has to be the larger', "You can choose not to move"],
         answer: 1,
-        explain: 'Rule: use as many dice as you can. When only one die can be played, play the larger one if possible. If you can\'t move at all, your turn passes (the app does this for you).',
+        explain: "You have to use as many dice as you can. If only one can be played, play the larger one if possible. If you can't move at all, your turn is skipped (the app does that for you).",
       },
     ],
   },
@@ -184,14 +184,14 @@ export const LESSONS: Lesson[] = [
         dice: [6, 6],
         goal: (p) => made(p, 18) && made(p, 7),
         hint: 'Move two checkers 24 to 18, and two checkers 13 to 7.',
-        success: '24/18(2) 13/7(2): the standard play of an opening 6-6.',
+        success: '24/18(2) 13/7(2) is the usual way to play an early 6-6.',
       },
     ],
   },
   {
     id: 'hitting',
     title: 'Hitting and the bar',
-    blurb: 'Blots, hits, and coming back in.',
+    blurb: 'What happens when a checker gets hit.',
     steps: [
       {
         kind: 'info',
@@ -211,7 +211,7 @@ export const LESSONS: Lesson[] = [
         dice: [4, 2],
         goal: (p) => p[1][24] >= 1,
         hint: 'A checker on 8 can reach 4 with the 4, or one on 6 with the 2.',
-        success: 'Hit! The black checker is on the bar and must come in again in your home board.',
+        success: 'Got it. The black checker is on the bar and has to come back in through your home board.',
       },
       {
         kind: 'info',
@@ -231,7 +231,7 @@ export const LESSONS: Lesson[] = [
         dice: [5, 3],
         goal: (p) => p[0][24] === 0,
         hint: 'Tap the checker on the bar, then the marker on 22. Then move any checker 5 points.',
-        success: "You're back in. Always look at which numbers enter before you leave a blot in range of a strong board.",
+        success: "You're back in. Before you leave a blot in front of a strong board, count how many numbers would get you back in.",
       },
     ],
   },
@@ -270,7 +270,7 @@ export const LESSONS: Lesson[] = [
         dice: [6, 5],
         goal: (p) => checkersLeft(p[0]) === 13,
         hint: 'Both dice take a checker off the 4-point.',
-        success: 'Right: with nothing on 5 or 6, both dice bear off from the 4-point.',
+        success: "That's it. With nothing on 5 or 6, both dice take checkers off the 4-point.",
       },
     ],
   },
@@ -301,7 +301,7 @@ export const LESSONS: Lesson[] = [
   {
     id: 'cube',
     title: 'The doubling cube',
-    blurb: 'Raising the stakes: double, take or pass.',
+    blurb: 'How doubling works, and when to take or pass.',
     steps: [
       {
         kind: 'info',
@@ -360,7 +360,7 @@ export const LESSONS: Lesson[] = [
         dice: [4, 2],
         goal: (p) => made(p, 4),
         hint: 'One checker from 8 with the 4, one from 6 with the 2.',
-        success: '8/4 6/4: the second-best opening roll.',
+        success: '8/4 6/4. Only 3-1 is a better opening roll.',
       },
       {
         kind: 'move',
@@ -370,7 +370,7 @@ export const LESSONS: Lesson[] = [
         dice: [6, 1],
         goal: (p) => made(p, 7),
         hint: 'One checker from 13 with the 6, one from 8 with the 1.',
-        success: '13/7 8/7: a strong block in front of black\'s back checkers.',
+        success: "13/7 8/7. That point sits right in front of black's back checkers and stops their 6s.",
       },
       {
         kind: 'move',
@@ -380,12 +380,12 @@ export const LESSONS: Lesson[] = [
         dice: [5, 3],
         goal: (p) => made(p, 3),
         hint: '8 with the 5 and 6 with the 3 both land on 3.',
-        success: '8/3 6/3: deep, but it\'s a new home-board point and that matters.',
+        success: "8/3 6/3. It's a bit deep, but a new point in your home board is worth having.",
       },
       {
         kind: 'info',
-        title: 'Puzzles take it further',
-        text: ['After this course, the Puzzles tab has thousands of positions where gnubg found a clearly best move, from openings to bear-offs, with explanations.'],
+        title: "There's more in Puzzles",
+        text: ['Once you finish here, the Puzzles tab has thousands of positions where one move is clearly best, from the opening to the bear-off. Each one comes with an explanation.'],
         pos: START,
       },
     ],
@@ -393,7 +393,8 @@ export const LESSONS: Lesson[] = [
   {
     id: 'practice',
     title: 'Practice game',
-    blurb: 'A full game against gnubg, with hints whenever you want them.',
+    blurb: "A full game against gnubg. Ask for a hint whenever you're stuck.",
+
     practice: true,
     steps: [],
   },

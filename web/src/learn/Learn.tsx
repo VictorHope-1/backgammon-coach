@@ -36,8 +36,8 @@ function LearnTree() {
           <div className="eyebrow">Learn backgammon</div>
           <h1>From the rules to your first game</h1>
           <p>
-            {LESSONS.length - 1} short lessons with moves to try yourself, then a practice game against gnubg with hints. About 15 minutes in all.
-            Already know the rules? Jump to any lesson.
+            {LESSONS.length - 1} short lessons where you try the moves yourself, then a practice game against gnubg. It takes
+            about 15 minutes. If you already know the rules, skip to whichever lesson you like.
           </p>
           <div className="learnBar" aria-label={`${done} of ${LESSONS.length} done`}>
             <span style={{ width: `${(100 * done) / LESSONS.length}%` }} />
@@ -293,7 +293,7 @@ export function Welcome() {
           <Icon name="book" size={28} />
         </div>
         <h2 id="welcomeTitle">Welcome to Backgammon Coach</h2>
-        <p>New to backgammon? A short course walks you through the rules and some good first moves, then you play a practice game against gnubg with hints.</p>
+        <p>If you're new to backgammon, there's a short course that covers the rules and a few good opening moves. It ends with a practice game against gnubg where you can ask for hints.</p>
         <div className="welcomeActions">
           <button
             className="btn primary lg block"
@@ -308,7 +308,8 @@ export function Welcome() {
             Skip, I know how to play
           </button>
         </div>
-        <p className="muted welcomeNote">You can always find the course later in the Learn tab.</p>
+        <p className="muted welcomeNote">The course stays in the Learn tab if you want it later.</p>
+
       </div>
     </div>
   )

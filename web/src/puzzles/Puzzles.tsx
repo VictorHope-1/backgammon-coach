@@ -122,7 +122,7 @@ function Hub({ all }: { all: Puzzle[] }) {
 
   const start = (f: string) => {
     setMsg(null)
-    if (!startTraining(all, f)) setMsg("You've tried every puzzle in that set. Try another theme, or practise from the library.")
+    if (!startTraining(all, f)) setMsg("You've done every puzzle in that set. Pick another theme, or practise from the library.")
   }
 
   return (
@@ -133,11 +133,11 @@ function Hub({ all }: { all: Puzzle[] }) {
           <InstallHint />
           <section className="card hero puzzleHero">
             <div className="eyebrow">Puzzles</div>
-            <h1>Find gnubg's move.</h1>
+            <h1>Find the best move</h1>
             <p>
-              {all.length.toLocaleString()} positions from real play, each with one clearly best answer checked by GNU Backgammon at 3-ply:{' '}
-              {moveCount.toLocaleString()} checker plays and {(all.length - moveCount).toLocaleString()} cube decisions. Solve them to raise your
-              puzzle rating, then read why the answer is right.
+              {all.length.toLocaleString()} positions from games gnubg played against itself ({moveCount.toLocaleString()} checker plays and{' '}
+              {(all.length - moveCount).toLocaleString()} cube decisions). Each has one clear best answer, checked at 3-ply. Get it right and
+              your rating goes up. Right or wrong, you'll see why the answer is what it is.
             </p>
             <div className="ratingRow">
               <div className="ratingBig">
@@ -178,7 +178,7 @@ function Hub({ all }: { all: Puzzle[] }) {
             <section key={g.title} className="card">
               <div className="cardHead">
                 <h2>{g.title}</h2>
-                <span className="muted">Pick a theme to train it</span>
+                <span className="muted">Pick one to practise</span>
               </div>
               <div className="themeGrid">
                 {g.themes
@@ -221,7 +221,7 @@ function Hub({ all }: { all: Puzzle[] }) {
             {progress.recent.length === 0 ? (
               <div className="empty">
                 <strong>No puzzles yet</strong>
-                Your attempts and rating changes show up here.
+                Puzzles you try will show up here.
               </div>
             ) : (
               <ul className="recentList">
@@ -253,20 +253,20 @@ function Hub({ all }: { all: Puzzle[] }) {
                 <span className="stepNum">1</span>
                 <div>
                   <strong>Solve</strong>
-                  <span>Play the whole roll, or make the cube decision. Your first try at each puzzle is rated.</span>
+                  <span>Play the roll or make the cube decision. Only your first go at a puzzle counts towards your rating.</span>
                 </div>
               </li>
               <li>
                 <span className="stepNum">2</span>
                 <div>
                   <strong>See why</strong>
-                  <span>gnubg's top moves with the equity each one loses, winning chances and a plain-English explanation.</span>
+                  <span>You get gnubg's top moves, how much equity each one gives up, and a short note on why.</span>
                 </div>
               </li>
               <li>
                 <span className="stepNum">3</span>
                 <div>
-                  <strong>Climb</strong>
+                  <strong>Keep going</strong>
                   <span>Puzzles are picked near your rating, so they get harder as you improve.</span>
                 </div>
               </li>
@@ -322,9 +322,10 @@ function Library({ all }: { all: Puzzle[] }) {
         <section className="card">
           <div className="cardHead libraryHead">
             <div>
-              <h2>Every puzzle, with answers</h2>
+              <h2>All puzzles and answers</h2>
               <span className="muted">
-                {list.length.toLocaleString()} of {all.length.toLocaleString()} puzzles. Solving from here is practice and doesn't change your rating.
+                {list.length.toLocaleString()} of {all.length.toLocaleString()} puzzles. Puzzles you solve from here don't affect your rating.
+
               </span>
             </div>
           </div>

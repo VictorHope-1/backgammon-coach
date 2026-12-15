@@ -32,7 +32,7 @@ export function SignIn({ invite, onSignedIn }: { invite: boolean; onSignedIn: (u
           <Logo size={40} />
           <div>
             <div className="authTitle">Backgammon Coach</div>
-            <div className="authSub">Play GNU Backgammon and get a review of every game.</div>
+            <div className="authSub">Play gnubg, then go back over your games and see what you missed.</div>
           </div>
         </div>
         <h1 className="authHeading">{mode === 'in' ? 'Sign in' : 'Create your account'}</h1>

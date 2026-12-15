@@ -119,7 +119,7 @@ export function LandscapeGame(p: Props) {
                   <Icon name="flag" /> Abandon match
                 </button>
               )}
-              <span className="muted">Turn your phone upright for the full screen with menus.</span>
+              <span className="muted">Turn your phone upright to see the menus.</span>
             </div>
           )}
         </div>

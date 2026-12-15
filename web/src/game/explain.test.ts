@@ -44,7 +44,7 @@ describe('explain', () => {
     }
     const notes = explain(d).join(' ')
     expect(notes).toContain('makes the 5-point')
-    expect(notes).toContain('Winning chances: 55% with the best move, 50% with yours')
+    expect(notes).toContain('The best move wins 55% of games, against 50% for yours')
     expect(notes).toMatch(/hit with \d+ of 36 rolls|leaves no shots/)
   })
 
