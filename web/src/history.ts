@@ -3,6 +3,7 @@
 // engine. It lives in the browser's localStorage; when signed in to the hosted app,
 // each change is also sent to the server, and the server's copy is loaded at sign-in.
 import type { GameState, MatchState } from './game/match'
+import type { BotLevel } from './levels'
 import { combineSummaries, type GameReview, type PlayerSummary } from './game/review'
 
 const BASE_KEY = 'bg-coach-history'
@@ -42,6 +43,8 @@ export interface HistoryGame {
   id: string // `${matchId}:${game number}`
   matchId: string
   matchLength: number
+  /** Bot level the match was played against (missing = expert, before levels existed). */
+  botLevel?: BotLevel
   number: number
   savedAt: number
   /** Match score after this game. */
@@ -111,7 +114,7 @@ export function recordMatch(m: MatchState) {
       }
       continue
     }
-    const h: HistoryGame = { id, matchId, matchLength: m.length, number: game.number, savedAt: Date.now(), score: m.score, abandoned, game }
+    const h: HistoryGame = { id, matchId, matchLength: m.length, botLevel: m.level, number: game.number, savedAt: Date.now(), score: m.score, abandoned, game }
     list.push(h)
     changed.add(h)
   }
@@ -137,6 +140,7 @@ export function savedReview(id: string): GameReview | undefined {
 export interface HistoryMatch {
   matchId: string
   matchLength: number
+  botLevel?: BotLevel
   startedAt: number
   games: HistoryGame[]
   /** Final score as far as it got. */
@@ -159,6 +163,7 @@ export function historyByMatch(list = loadHistory()): HistoryMatch[] {
     out.push({
       matchId,
       matchLength: last.matchLength,
+      botLevel: last.botLevel,
       startedAt: games[0].savedAt,
       games,
       score: last.score,
