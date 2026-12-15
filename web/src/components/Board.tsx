@@ -32,6 +32,8 @@ interface Props {
   targets: Set<number> // clickable destinations (0 = off)
   onSource: (n: number) => void
   onTarget: (n: number) => void
+  /** Extra wood on each side (SVG units), so the board can fill a wide landscape screen. */
+  wide?: number
   /** Points to light up (lessons). */
   highlight?: number[]
   /** Tray labels for [you, opponent]. */
@@ -81,7 +83,12 @@ export function Board(p: Props) {
   const offBot = borneOff(pos[1])
 
   return (
-    <svg viewBox="0 0 960 760" className="board" role="img" aria-label="Backgammon board">
+    <svg
+      viewBox={`${-(p.wide ?? 0)} 0 ${960 + 2 * (p.wide ?? 0)} 760`}
+      className="board"
+      role="img"
+      aria-label="Backgammon board"
+    >
       <defs>
         <linearGradient id={`wood${uid}`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#4a3424" />
@@ -111,7 +118,7 @@ export function Board(p: Props) {
         </radialGradient>
       </defs>
 
-      <rect x={20} y={0} width={930} height={760} rx={16} fill={ref('wood')} />
+      <rect x={20 - (p.wide ?? 0)} y={0} width={930 + 2 * (p.wide ?? 0)} height={760} rx={16} fill={ref('wood')} />
       <rect x={LEFT} y={TOP} width={360} height={720} rx={4} fill={ref('felt')} />
       <rect x={RIGHT} y={TOP} width={360} height={720} rx={4} fill={ref('felt')} />
       <rect x={BAR_X + 4} y={TOP} width={52} height={720} rx={6} fill="#24180f" />

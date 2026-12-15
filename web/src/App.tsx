@@ -26,6 +26,7 @@ import {
 } from './game/match'
 import { pipCount, stepsToText } from './game/rules'
 import { useMoveInput } from './useMoveInput'
+import { LandscapeGame, useLandscapePhone } from './components/LandscapeGame'
 import { useProgress } from './puzzles/progress'
 
 const BASE_SAVE_KEY = 'bg-coach-match'
@@ -58,6 +59,7 @@ export default function App({ user }: AppProps) {
   const [reviewing, setReviewing] = useState<string | null>(null) // history id
   const [historyVersion, setHistoryVersion] = useState(0)
   const [dialog, ask] = useConfirm()
+  const landscape = useLandscapePhone()
 
   useEffect(() => {
     engineHealthy().then(setEngineOk)
@@ -217,6 +219,162 @@ export default function App({ user }: AppProps) {
     resetMove()
   }
 
+  const actions = (
+    <>
+    {g.phase === 'opening' && (
+      <button className="btn primary lg block" onClick={() => act((m) => openingRoll(m))}>
+        Roll to start
+      </button>
+    )}
+    {g.phase === 'preRoll' && g.turn === HUMAN && (
+      <div className="btnRow">
+        <button className="btn primary lg" onClick={() => act((m) => roll(m))}>
+          Roll dice
+        </button>
+        {canDouble(match) && (
+          <button className="btn secondary lg" onClick={() => act(double)}>
+            Double to {g.cube.value * 2}
+          </button>
+        )}
+      </div>
+    )}
+    {g.phase === 'doubled' && g.turn === BOT && (
+      <div className="btnRow">
+        <button className="btn primary lg" onClick={() => act(take)}>
+          Take
+        </button>
+        <button className="btn secondary lg" onClick={() => act(drop)}>
+          Pass
+        </button>
+      </div>
+    )}
+    {match.practice && humanMoving && !noMoves && (
+      <div className="practiceHint">
+        {hint ? (
+          <span>
+            <Icon name="bulb" /> gnubg would play <strong className="mono">{hint}</strong>
+          </span>
+        ) : (
+          <button
+            className="btn ghost sm"
+            onClick={async () => {
+              setHint('…')
+              try {
+                const best = await rankMoves(match, HUMAN, g.dice!, 0)
+                setHint(best[0]?.move ?? 'no move')
+              } catch {
+                setHint(null)
+                setError("The hint couldn't load. Check the engine is online.")
+              }
+            }}
+          >
+            <Icon name="bulb" /> Hint: what would gnubg play?
+          </button>
+        )}
+      </div>
+    )}
+    {humanMoving && !noMoves && (
+      <div className="btnRow">
+        <button className="btn primary lg" disabled={!complete} onClick={confirm}>
+          Confirm move
+        </button>
+        <button className="btn secondary lg" disabled={partial.length === 0} onClick={resetMove}>
+          Undo
+        </button>
+      </div>
+    )}
+    {g.phase === 'gameOver' && (
+      <div className="btnRow">
+        <button className="btn primary lg" onClick={() => act(nextGame)}>
+          Next game
+        </button>
+        <button className="btn secondary lg" onClick={() => setReviewing(gameId(g.number))}>
+          <Icon name="chart" /> Review
+        </button>
+      </div>
+    )}
+    {g.phase === 'matchOver' && match.practice && (
+      <div className="practiceDone">
+        <strong>Practice game finished: course complete!</strong>
+        <span>Review the game to see gnubg's verdict on every move, or start a real match.</span>
+        <a className="btn secondary block" href="#/learn">
+          <Icon name="book" /> Back to Learn
+        </a>
+      </div>
+    )}
+    {g.phase === 'matchOver' && (
+      <>
+        <button
+          className="btn primary lg block"
+          onClick={() => {
+            setReviewing(null)
+            setMatch(null)
+          }}
+        >
+          New match
+        </button>
+        {finishedGames.length > 0 && (
+          <div className="reviewLinks">
+            <span className="eyebrow">Game reviews</span>
+            {finishedGames.map((x) => (
+              <button key={x.number} className="btn secondary block" onClick={() => setReviewing(gameId(x.number))}>
+                <Icon name="chart" /> Review game {x.number}
+              </button>
+            ))}
+          </div>
+        )}
+      </>
+    )}
+    </>
+  )
+
+  const errorAlert = error && (
+    <Alert tone="danger">
+      <span>{error}</span>
+      <button className="btn sm secondary" onClick={() => setError(null)}>
+        Retry
+      </button>
+    </Alert>
+  )
+
+  const board = (wide?: number) => (
+    <Board
+      pos={shownPos}
+      dice={g.dice}
+      usedFlags={usedFlags}
+      diceOwner={g.dice ? g.turn : null}
+      cube={g.cube}
+      sources={input.sources}
+      selected={selected}
+      targets={input.targets}
+      onSource={onSource}
+      onTarget={onTarget}
+      wide={wide}
+    />
+  )
+
+  if (landscape)
+    return (
+      <LandscapeGame
+        board={board}
+        match={match}
+        pips={[pipCount(shownPos[0]), pipCount(shownPos[1])]}
+        live={live}
+        thinking={thinking}
+        status={statusTitle}
+        moveText={partial.length > 0 ? stepsToText(partial) : ''}
+        actions={actions}
+        alerts={
+          <>
+            {engineOk === false && <EngineOffline />}
+            {errorAlert}
+          </>
+        }
+        onAbandon={g.phase !== 'matchOver' ? onAbandon : undefined}
+        dialog={dialog}
+      />
+    )
+
   return (
     <div className="shell">
       <AppBar
@@ -232,28 +390,8 @@ export default function App({ user }: AppProps) {
       <main className="page play">
         <section className="boardCol">
           {engineOk === false && <EngineOffline />}
-          {error && (
-            <Alert tone="danger">
-              <span>{error}</span>
-              <button className="btn sm secondary" onClick={() => setError(null)}>
-                Retry
-              </button>
-            </Alert>
-          )}
-          <div className="boardFrame">
-            <Board
-              pos={shownPos}
-              dice={g.dice}
-              usedFlags={usedFlags}
-              diceOwner={g.dice ? g.turn : null}
-              cube={g.cube}
-              sources={input.sources}
-              selected={selected}
-              targets={input.targets}
-              onSource={onSource}
-              onTarget={onTarget}
-            />
-          </div>
+          {errorAlert}
+          <div className="boardFrame">{board()}</div>
         </section>
 
         <aside className="sidebar">
@@ -283,110 +421,7 @@ export default function App({ user }: AppProps) {
               </div>
             )}
 
-            {g.phase === 'opening' && (
-              <button className="btn primary lg block" onClick={() => act((m) => openingRoll(m))}>
-                Roll to start
-              </button>
-            )}
-            {g.phase === 'preRoll' && g.turn === HUMAN && (
-              <div className="btnRow">
-                <button className="btn primary lg" onClick={() => act((m) => roll(m))}>
-                  Roll dice
-                </button>
-                {canDouble(match) && (
-                  <button className="btn secondary lg" onClick={() => act(double)}>
-                    Double to {g.cube.value * 2}
-                  </button>
-                )}
-              </div>
-            )}
-            {g.phase === 'doubled' && g.turn === BOT && (
-              <div className="btnRow">
-                <button className="btn primary lg" onClick={() => act(take)}>
-                  Take
-                </button>
-                <button className="btn secondary lg" onClick={() => act(drop)}>
-                  Pass
-                </button>
-              </div>
-            )}
-            {match.practice && humanMoving && !noMoves && (
-              <div className="practiceHint">
-                {hint ? (
-                  <span>
-                    <Icon name="bulb" /> gnubg would play <strong className="mono">{hint}</strong>
-                  </span>
-                ) : (
-                  <button
-                    className="btn ghost sm"
-                    onClick={async () => {
-                      setHint('…')
-                      try {
-                        const best = await rankMoves(match, HUMAN, g.dice!, 0)
-                        setHint(best[0]?.move ?? 'no move')
-                      } catch {
-                        setHint(null)
-                        setError("The hint couldn't load. Check the engine is online.")
-                      }
-                    }}
-                  >
-                    <Icon name="bulb" /> Hint: what would gnubg play?
-                  </button>
-                )}
-              </div>
-            )}
-            {humanMoving && !noMoves && (
-              <div className="btnRow">
-                <button className="btn primary lg" disabled={!complete} onClick={confirm}>
-                  Confirm move
-                </button>
-                <button className="btn secondary lg" disabled={partial.length === 0} onClick={resetMove}>
-                  Undo
-                </button>
-              </div>
-            )}
-            {g.phase === 'gameOver' && (
-              <div className="btnRow">
-                <button className="btn primary lg" onClick={() => act(nextGame)}>
-                  Next game
-                </button>
-                <button className="btn secondary lg" onClick={() => setReviewing(gameId(g.number))}>
-                  <Icon name="chart" /> Review
-                </button>
-              </div>
-            )}
-            {g.phase === 'matchOver' && match.practice && (
-              <div className="practiceDone">
-                <strong>Practice game finished: course complete!</strong>
-                <span>Review the game to see gnubg's verdict on every move, or start a real match.</span>
-                <a className="btn secondary block" href="#/learn">
-                  <Icon name="book" /> Back to Learn
-                </a>
-              </div>
-            )}
-            {g.phase === 'matchOver' && (
-              <>
-                <button
-                  className="btn primary lg block"
-                  onClick={() => {
-                    setReviewing(null)
-                    setMatch(null)
-                  }}
-                >
-                  New match
-                </button>
-                {finishedGames.length > 0 && (
-                  <div className="reviewLinks">
-                    <span className="eyebrow">Game reviews</span>
-                    {finishedGames.map((x) => (
-                      <button key={x.number} className="btn secondary block" onClick={() => setReviewing(gameId(x.number))}>
-                        <Icon name="chart" /> Review game {x.number}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
+            {actions}
           </div>
 
           <PlayerCard
