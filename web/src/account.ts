@@ -3,7 +3,7 @@
 
 const LAST_USER = 'bg-coach-last-user'
 
-export type AuthState = { mode: 'local' } | { mode: 'signedOut'; invite: boolean } | { mode: 'signedIn'; username: string }
+export type AuthState = { mode: 'local' } | { mode: 'signedOut'; invite: boolean } | { mode: 'signedIn'; username: string; admin?: boolean }
 
 async function json<T>(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: T }> {
   const r = await fetch(path, { credentials: 'same-origin', ...init })
@@ -17,10 +17,10 @@ export async function checkAuth(): Promise<AuthState> {
   try {
     const cfg = await json<{ accounts?: boolean; invite?: boolean }>('/api/config')
     if (!cfg.ok || !cfg.data.accounts) return { mode: 'local' }
-    const me = await json<{ username?: string }>('/api/me')
+    const me = await json<{ username?: string; admin?: boolean }>('/api/me')
     if (me.ok && me.data.username) {
       localStorage.setItem(LAST_USER, me.data.username)
-      return { mode: 'signedIn', username: me.data.username }
+      return { mode: 'signedIn', username: me.data.username, admin: !!me.data.admin }
     }
     localStorage.removeItem(LAST_USER)
     return { mode: 'signedOut', invite: !!cfg.data.invite }

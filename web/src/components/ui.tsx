@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { useRoute } from '../nav'
 
 /** Signed-in player on the hosted app (null when running locally), shown in the app bar. */
-export const AccountContext = createContext<{ user: string | null; onSignOut: () => void }>({ user: null, onSignOut: () => {} })
+export const AccountContext = createContext<{ user: string | null; admin?: boolean; onSignOut: () => void }>({ user: null, onSignOut: () => {} })
 
 export function Logo({ size = 28 }: { size?: number }) {
   return (
@@ -52,7 +52,14 @@ export function AppBar({ engineOk, crumbs, actions }: { engineOk?: boolean | nul
 /** Play / Puzzles tabs: in the app bar on wide screens, a bottom tab bar on phones. */
 function MainNav() {
   const route = useRoute()
-  const section = route.page === 'play' ? 'play' : route.page === 'learn' || route.page === 'lesson' ? 'learn' : 'puzzles'
+  const section =
+    route.page === 'admin'
+      ? 'admin'
+      : route.page === 'play'
+        ? 'play'
+        : route.page === 'learn' || route.page === 'lesson'
+          ? 'learn'
+          : 'puzzles'
   const tab = (id: string, href: string, icon: 'play' | 'puzzle' | 'book', label: string) => (
     <a href={href} className={section === id ? 'on' : ''} aria-current={section === id ? 'page' : undefined}>
       <Icon name={icon} size={18} /> <span>{label}</span>
@@ -82,7 +89,7 @@ function MainNav() {
 }
 
 function UserMenu() {
-  const { user, onSignOut } = useContext(AccountContext)
+  const { user, admin, onSignOut } = useContext(AccountContext)
   if (!user) return null
   return (
     <span className="userMenu">
@@ -90,6 +97,11 @@ function UserMenu() {
         {user.slice(0, 1).toUpperCase()}
       </span>
       <span className="userName">{user}</span>
+      {admin && (
+        <a className="btn sm ghost" href="#/admin">
+          Admin
+        </a>
+      )}
       <button className="btn sm ghost" onClick={onSignOut}>
         Sign out
       </button>

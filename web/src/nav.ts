@@ -10,9 +10,11 @@ export type Route =
   | { page: 'lesson'; id: string }
   | { page: 'library' }
   | { page: 'puzzle'; id: string; rated: boolean }
+  | { page: 'admin' }
 
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean)
+  if (parts[0] === 'admin') return { page: 'admin' }
   if (parts[0] === 'learn') return parts[1] ? { page: 'lesson', id: decodeURIComponent(parts[1]) } : { page: 'learn' }
   if (parts[0] !== 'puzzles') return { page: 'play' }
   if (parts[1] === 'library') return { page: 'library' }
@@ -23,6 +25,7 @@ export function parseRoute(hash: string): Route {
 
 export function href(r: Route): string {
   if (r.page === 'play') return '#/'
+  if (r.page === 'admin') return '#/admin'
   if (r.page === 'puzzles') return '#/puzzles'
   if (r.page === 'learn') return '#/learn'
   if (r.page === 'lesson') return `#/learn/${encodeURIComponent(r.id)}`

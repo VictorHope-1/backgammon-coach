@@ -607,3 +607,13 @@ a.btn { text-decoration: none; }
   .immName small { font-size: 0.72rem; }
   .immScore { font-size: 1.15rem; }
 }
+
+/* ---------- Admin ---------- */
+.adminPage { display: flex; flex-direction: column; gap: 16px; }
+.adminPage h1 { margin: 0; font-size: 1.5rem; }
+.adminTable { overflow-x: auto; }
+.adminTable table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.adminTable th, .adminTable td { padding: 10px 14px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); }
+.adminTable th { color: var(--text-3); font-weight: 600; font-size: 0.8rem; }
+.adminTable tr:last-child td { border-bottom: 0; }
+.adminTable .num { text-align: right; font-variant-numeric: tabular-nums; }
