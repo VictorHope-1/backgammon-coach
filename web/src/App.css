@@ -529,3 +529,81 @@ a.btn { text-decoration: none; }
   .lessonPage .sidebar { display: flex; }
   .mainNav a, .tabBar a { padding: 0 8px; }
 }
+
+/* ---------- Landscape phone: the match fills the screen ---------- */
+.immersive {
+  position: fixed; inset: 0; z-index: 30; background: #07080a;
+  display: grid; place-items: center; overflow: hidden;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.immStage { position: relative; }
+.immStage .board { filter: none; width: 100%; height: 100%; }
+.immSide {
+  position: absolute; top: 3%; bottom: 3%; display: flex; flex-direction: column; gap: 6px; min-width: 0;
+  font-size: 0.78rem; color: #eadfcd;
+}
+.immSide.left { left: 1%; justify-content: space-between; }
+.immSide.right { right: 1%; justify-content: center; }
+.immPlayer {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 6px 8px;
+  border-radius: 10px; background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 240, 220, 0.08);
+}
+.immPlayer.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.immPlayer .avatar { width: 24px; height: 24px; }
+.immName { display: flex; flex-direction: column; font-weight: 650; line-height: 1.2; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.immName small { overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: rgba(234, 223, 205, 0.65); font-variant-numeric: tabular-nums; }
+.immName .thinking { margin-left: 4px; }
+.immScore { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+.immMatch { display: flex; align-items: center; gap: 8px; }
+.immMatch > div { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.immMatch small { color: rgba(234, 223, 205, 0.65); }
+.immMenuBtn {
+  flex: none; width: 34px; height: 34px; border-radius: 9px; border: 1px solid rgba(255, 240, 220, 0.15); background: rgba(0, 0, 0, 0.3);
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; cursor: pointer;
+}
+.immMenuBtn span { width: 14px; height: 2px; border-radius: 2px; background: #eadfcd; }
+.immMenu {
+  position: absolute; top: 50%; left: 0; right: -40%; z-index: 5; transform: translateY(-50%);
+  display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 12px;
+  background: var(--surface-2); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg);
+}
+.immMenu a, .immMenu button {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 0; background: none;
+  font: inherit; font-size: 0.85rem; color: var(--text); text-decoration: none; cursor: pointer; text-align: left;
+}
+.immMenu a:hover, .immMenu button:hover { background: var(--surface-3); }
+.immMenu .muted { font-size: 0.72rem; padding: 4px 10px 0; }
+.immStatus { font-weight: 650; font-size: 0.86rem; line-height: 1.3; text-align: center; }
+.immSide .moveText { font-size: 0.78rem; padding: 4px 8px; text-align: center; }
+.immActions { display: flex; flex-direction: column; gap: 6px; }
+.immActions .btnRow { flex-direction: column; gap: 6px; }
+.immActions .btn, .immActions .btn.lg { height: 38px; font-size: 0.85rem; padding: 0 10px; width: 100%; }
+.immActions .btn.sm { height: 30px; }
+.immActions .reviewLinks { gap: 4px; max-height: 120px; overflow-y: auto; }
+.immActions .matchAccuracy, .immActions .practiceDone { padding: 6px 8px; font-size: 0.74rem; }
+.immActions .practiceDone span { display: none; }
+.immActions .practiceHint { font-size: 0.76rem; text-align: center; }
+.immSide .alert { margin: 0; padding: 6px 8px; font-size: 0.72rem; }
+
+/* ---------- Landscape phone: other board screens put the board beside the panel ---------- */
+@media (orientation: landscape) and (max-height: 560px) {
+  :root { --appbar-h: 46px; }
+  .page.play, .page.reviewPage { grid-template-columns: auto minmax(260px, 1fr); padding: 8px 12px; gap: 12px; align-items: start; }
+  .page.play .boardCol, .page.reviewPage .boardCol { margin: 0; }
+  .play .boardFrame, .reviewPage .boardFrame { width: calc((100dvh - var(--appbar-h) - 16px) * 960 / 760); max-width: 62vw; }
+  .reviewPage .boardFrame { width: calc((100dvh - var(--appbar-h) - 64px) * 960 / 760); }
+  .sidebar, .reviewSide { position: sticky; top: calc(var(--appbar-h) + 8px); max-height: calc(100dvh - var(--appbar-h) - 16px); overflow-y: auto; }
+  .play:not(.puzzlePage):not(.lessonPage) .sidebar { display: flex; }
+  .tabBar { display: none; }
+  .shell { padding-bottom: 0; }
+  .mainNav { display: flex; }
+  .crumbs, .brand, .userName { display: none; }
+}
+/* Very small landscape phones (iPhone SE and similar): tighter player cards. */
+@media (orientation: landscape) and (max-height: 400px) {
+  .immPlayer { gap: 6px; padding: 5px 6px; }
+  .immPlayer .avatar { width: 18px; height: 18px; }
+  .immName { font-size: 0.82rem; }
+  .immName small { font-size: 0.72rem; }
+  .immScore { font-size: 1.15rem; }
+}
