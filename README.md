@@ -54,10 +54,10 @@ itself; a position becomes a puzzle only when gnubg's best choice beats the next
 - **Daily puzzle**, streaks and recent attempts. Progress is saved in the browser and, on the hosted
   app, on the server too, so it follows you between phone and laptop.
 
-Rebuilding the library (needs gnubg; takes about an hour on 3 cores):
+Rebuilding the library (needs gnubg; about an hour on 3 cores). The current library came from 1,200 self-play games: 40,531 verified candidates, reduced to 17,375 puzzles (12,875 checker plays and 4,500 cube decisions, at most 900 of each cube answer type):
 
 ```
-for s in 1 2 3; do SEED=$s GAMES=250 OUT=cands-$s.jsonl gnubg -q -t -p tools/puzzles/generate.py & done; wait
+for s in 1 2 3; do SEED=$s GAMES=400 OUT=cands-$s.jsonl gnubg -q -t -p tools/puzzles/generate.py & done; wait
 python3 tools/puzzles/build.py cands-*.jsonl > web/public/puzzles/library.json
 ```
 
