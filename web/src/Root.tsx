@@ -9,6 +9,7 @@ import { useRoute } from './nav'
 import Puzzles from './puzzles/Puzzles'
 import { getProgress, setPuzzleAccount } from './puzzles/progress'
 import Learn, { Welcome } from './learn/Learn'
+import Admin from './components/Admin'
 import { decide, getLearn, setLearnAccount, useLearn } from './learn/progress'
 import { loadHistory } from './history'
 
@@ -46,24 +47,27 @@ export default function Root() {
         <span className="spinner" aria-label="Loading" />
       </div>
     )
-  if (auth.mode === 'signedOut') return <SignIn invite={auth.invite} onSignedIn={(username) => setAuth({ mode: 'signedIn', username })} />
+  if (auth.mode === 'signedOut') return <SignIn invite={auth.invite} onSignedIn={() => checkAuth().then(setAuth)} />
 
   const user = auth.mode === 'signedIn' ? auth.username : null
+  const admin = auth.mode === 'signedIn' && !!auth.admin
   const onSignOut = async () => {
     await signOut()
     setReady(false)
     setAuth(await checkAuth())
   }
   return (
-    <AccountContext.Provider value={{ user, onSignOut }}>
-      {route.page === 'play' ? (
+    <AccountContext.Provider value={{ user, admin, onSignOut }}>
+      {route.page === 'admin' ? (
+        <Admin allowed={admin} />
+      ) : route.page === 'play' ? (
         <App key={user ?? 'local'} user={user} />
       ) : route.page === 'learn' || route.page === 'lesson' ? (
         <Learn route={route} />
       ) : (
         <Puzzles route={route} />
       )}
-      {!learn.decided && route.page !== 'lesson' && route.page !== 'learn' && <Welcome />}
+      {!learn.decided && route.page !== 'lesson' && route.page !== 'learn' && route.page !== 'admin' && <Welcome />}
     </AccountContext.Provider>
   )
 }

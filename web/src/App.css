@@ -607,3 +607,12 @@ a.btn { text-decoration: none; }
   .immName small { font-size: 0.72rem; }
   .immScore { font-size: 1.15rem; }
 }
+
+/* admin page */
+.adminPage { display: flex; flex-direction: column; gap: 16px; max-width: 900px; }
+.adminStats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.adminTableWrap { overflow-x: auto; }
+.adminTable { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.adminTable th, .adminTable td { text-align: left; padding: 10px 16px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.adminTable th { font-size: 0.72rem; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+.adminTable tbody tr:last-child td { border-bottom: none; }

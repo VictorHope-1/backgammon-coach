@@ -24,6 +24,14 @@ const DATA_DIR = process.env.DATA_DIR ?? './data'
 const STATIC_DIR = resolve(process.env.STATIC_DIR ?? '../web/dist')
 const ENGINE_URL = process.env.ENGINE_URL ?? 'http://127.0.0.1:8765'
 const INVITE_CODE = process.env.INVITE_CODE ?? ''
+// Usernames that can open the admin page, comma-separated (fly secrets set ADMIN_USERS=...).
+const ADMIN_USERS = new Set(
+  (process.env.ADMIN_USERS ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
+)
+const isAdmin = (user) => !!user && ADMIN_USERS.has(user.username.toLowerCase())
 const SECURE_COOKIES = process.env.SECURE_COOKIES !== '0'
 const SESSION_DAYS = 60
 const MAX_BODY = 2_000_000 // one game with its review is well under this
@@ -94,6 +102,14 @@ const q = {
   putLearn: db.prepare(
     `INSERT INTO learn_progress (user_id, data, updated_at) VALUES (?, ?, ?)
      ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`,
+  ),
+  accounts: db.prepare(
+    `SELECT u.username, u.created_at,
+       (SELECT COUNT(*) FROM games g WHERE g.user_id = u.id) AS games,
+       MAX(COALESCE((SELECT MAX(updated_at) FROM games g WHERE g.user_id = u.id), 0),
+           COALESCE((SELECT updated_at FROM puzzle_progress p WHERE p.user_id = u.id), 0),
+           COALESCE((SELECT updated_at FROM learn_progress l WHERE l.user_id = u.id), 0)) AS last_active
+     FROM users u ORDER BY u.created_at`,
   ),
   puzzles: db.prepare('SELECT data FROM puzzle_progress WHERE user_id = ?'),
   putPuzzles: db.prepare(
@@ -262,9 +278,21 @@ async function api(req, res, path) {
 
   const user = currentUser(req)
   if (path === '/api/me' && req.method === 'GET') {
-    return user ? send(res, 200, { username: user.username }) : send(res, 401, { error: 'not signed in' })
+    return user ? send(res, 200, { username: user.username, admin: isAdmin(user) }) : send(res, 401, { error: 'not signed in' })
   }
   if (!user) return send(res, 401, { error: 'not signed in' })
+
+  // admin page: every account, when it joined, games saved and when it was last used
+  if (path === '/api/admin/accounts' && req.method === 'GET') {
+    if (!isAdmin(user)) return send(res, 403, { error: 'not allowed' })
+    const rows = q.accounts.all().map((r) => ({
+      username: r.username,
+      joined: r.created_at,
+      games: r.games,
+      lastActive: r.last_active || null,
+    }))
+    return send(res, 200, { accounts: rows })
+  }
 
   if (path === '/api/history' && req.method === 'GET') {
     const rows = q.games.all(user.id)
