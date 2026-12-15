@@ -27,7 +27,8 @@ describe('puzzle library', () => {
       expect(new Set(p.moves.map((m) => positionKey(m.position))).size, p.id).toBe(p.moves.length)
       expect(p.moves[1].loss).toBeGreaterThanOrEqual(0.039)
     }
-  })
+    // Checks all ~13k checker puzzles: a few seconds in CI, 15+ s on slower laptops.
+  }, 120_000)
 
   it('cube answers follow the equities', () => {
     for (const p of all) {
