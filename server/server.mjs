@@ -21,6 +21,14 @@ const scrypt = promisify(scryptCb)
 
 const PORT = Number(process.env.PORT ?? 8080)
 const DATA_DIR = process.env.DATA_DIR ?? './data'
+// Usernames (comma-separated, any case) that can open the admin page (#/admin).
+const ADMIN_USERS = new Set(
+  (process.env.ADMIN_USERS ?? '')
+    .split(',')
+    .map((u) => u.trim().toLowerCase())
+    .filter(Boolean),
+)
+const isAdmin = (user) => !!user && ADMIN_USERS.has(user.username.toLowerCase())
 const STATIC_DIR = resolve(process.env.STATIC_DIR ?? '../web/dist')
 const ENGINE_URL = process.env.ENGINE_URL ?? 'http://127.0.0.1:8765'
 const INVITE_CODE = process.env.INVITE_CODE ?? ''
@@ -70,6 +78,17 @@ db.exec(`
 `)
 
 const q = {
+  adminUsers: db.prepare(
+    `SELECT users.username AS username, users.created_at AS joined,
+       (SELECT COUNT(*) FROM games WHERE games.user_id = users.id) AS games,
+       (SELECT MAX(updated_at) FROM games WHERE games.user_id = users.id) AS lastGame,
+       puzzle_progress.data AS puzzles, puzzle_progress.updated_at AS lastPuzzle,
+       learn_progress.data AS learn
+     FROM users
+     LEFT JOIN puzzle_progress ON puzzle_progress.user_id = users.id
+     LEFT JOIN learn_progress ON learn_progress.user_id = users.id
+     ORDER BY users.created_at`,
+  ),
   userByName: db.prepare('SELECT id, username, password_hash FROM users WHERE username = ?'),
   addUser: db.prepare('INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)'),
   addSession: db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)'),
@@ -262,9 +281,35 @@ async function api(req, res, path) {
 
   const user = currentUser(req)
   if (path === '/api/me' && req.method === 'GET') {
-    return user ? send(res, 200, { username: user.username }) : send(res, 401, { error: 'not signed in' })
+    return user ? send(res, 200, { username: user.username, admin: isAdmin(user) }) : send(res, 401, { error: 'not signed in' })
   }
   if (!user) return send(res, 401, { error: 'not signed in' })
+
+  // admin overview: every account, with a little activity. Never includes PINs.
+  if (path === '/api/admin' && req.method === 'GET') {
+    if (!isAdmin(user)) return send(res, 403, { error: 'not allowed' })
+    const parse = (t) => {
+      try {
+        return t ? JSON.parse(t) : null
+      } catch {
+        return null
+      }
+    }
+    const users = q.adminUsers.all().map((r) => {
+      const pz = parse(r.puzzles)
+      const ln = parse(r.learn)
+      return {
+        username: r.username,
+        joined: r.joined,
+        games: r.games,
+        puzzleRating: pz && pz.rated > 0 ? pz.rating : null,
+        puzzlesTried: pz ? Object.keys(pz.first ?? {}).length : 0,
+        lessonsDone: ln ? Object.values(ln.done ?? {}).filter(Boolean).length : 0,
+        lastActive: Math.max(r.lastGame ?? 0, r.lastPuzzle ?? 0) || null,
+      }
+    })
+    return send(res, 200, { count: users.length, users })
+  }
 
   if (path === '/api/history' && req.method === 'GET') {
     const rows = q.games.all(user.id)
