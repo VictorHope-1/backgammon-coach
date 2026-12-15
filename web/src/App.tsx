@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 import { BOT, botStep, botToAct } from './bot'
+import { LEVELS, levelInfo, type BotLevel } from './levels'
 import { Board } from './components/Board'
 import { InstallHint } from './components/InstallHint'
 import { AccuracyBadge, Review } from './components/Review'
@@ -178,7 +179,7 @@ export default function App({ user }: AppProps) {
     return (
       <>
         <Home
-          onStart={(n) => setMatch(newMatch(n))}
+          onStart={(n, level) => setMatch(newMatch(n, level))}
           engineOk={engineOk}
           history={historyByMatch()}
           historyVersion={historyVersion}
@@ -383,6 +384,7 @@ export default function App({ user }: AppProps) {
           <>
             <strong>{match.practice ? 'Practice game' : `${match.length}-point match`}</strong>
             {!match.practice && <span>Game {g.number}</span>}
+            {!match.practice && <span className="badge neutral">{levelInfo(match.level).name} bot</span>}
             {g.crawford && <span className="badge neutral">Crawford</span>}
           </>
         }
@@ -435,6 +437,7 @@ export default function App({ user }: AppProps) {
           <div className="card matchInfo">
             <span>
               <strong>{match.length}-point match</strong> · first to {match.length}
+              {!match.practice && <> · {levelInfo(match.level).name} bot</>}
             </span>
             <span>Cube {g.cube.value === 1 ? 'centred' : `${g.cube.value} · ${g.cube.owner === HUMAN ? 'yours' : 'gnubg'}`}</span>
           </div>
@@ -557,6 +560,8 @@ function gameResult(g: HistoryMatch['games'][number]): string {
   return `${who} ${r.points} pt${r.points > 1 ? 's' : ''}${how}`
 }
 
+const LEVEL_KEY = 'bg-coach-level'
+
 const LENGTHS: { n: number; name: string; hint: string }[] = [
   { n: 1, name: 'Single game', hint: 'About 5 minutes' },
   { n: 3, name: 'Short match', hint: 'About 15 minutes' },
@@ -565,7 +570,7 @@ const LENGTHS: { n: number; name: string; hint: string }[] = [
 ]
 
 interface HomeProps {
-  onStart: (n: number) => void
+  onStart: (n: number, level: BotLevel) => void
   engineOk: boolean | null
   history: HistoryMatch[]
   historyVersion: number
@@ -575,6 +580,11 @@ interface HomeProps {
 
 function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
   const [length, setLength] = useState(5)
+  const [level, setLevel] = useState<BotLevel>(() => (localStorage.getItem(LEVEL_KEY) as BotLevel | null) ?? 'medium')
+  const chooseLevel = (l: BotLevel) => {
+    setLevel(l)
+    localStorage.setItem(LEVEL_KEY, l)
+  }
   const won = history.filter((h) => !h.abandoned && h.score[0] >= h.matchLength).length
   const lost = history.filter((h) => !h.abandoned && h.score[1] >= h.matchLength).length
   const allReviews = history.flatMap((h) => h.games.flatMap((x) => (x.review ? [x.review.summary[0]] : [])))
@@ -594,6 +604,7 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
               Play a match against one of the strongest backgammon engines, then get every checker play and cube decision
               graded, with plain-English explanations of what you missed.
             </p>
+            <div className="eyebrow pickerLabel">Match length</div>
             <div className="lengthPicker" role="radiogroup" aria-label="Match length">
               {LENGTHS.map((o) => (
                 <button
@@ -602,7 +613,7 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
                   aria-checked={length === o.n}
                   className={`lengthOption${length === o.n ? ' selected' : ''}`}
                   onClick={() => setLength(o.n)}
-                  onDoubleClick={() => onStart(o.n)}
+                  onDoubleClick={() => onStart(o.n, level)}
                 >
                   <span className="big">{o.n}</span>
                   <span className="name">{o.n === 1 ? '1 point' : `${o.n} points`}</span>
@@ -612,9 +623,25 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
                 </button>
               ))}
             </div>
+            <div className="eyebrow pickerLabel">Opponent strength</div>
+            <div className="lengthPicker levelPicker" role="radiogroup" aria-label="Bot strength">
+              {LEVELS.map((o) => (
+                <button
+                  key={o.id}
+                  role="radio"
+                  aria-checked={level === o.id}
+                  className={`lengthOption${level === o.id ? ' selected' : ''}`}
+                  onClick={() => chooseLevel(o.id)}
+                  onDoubleClick={() => onStart(length, o.id)}
+                >
+                  <span className="name">{o.name}</span>
+                  <span className="hint">{o.hint}</span>
+                </button>
+              ))}
+            </div>
             <div className="heroActions">
-              <button className="btn primary lg" onClick={() => onStart(length)} disabled={engineOk === false}>
-                <Icon name="play" /> Start {length}-point match
+              <button className="btn primary lg" onClick={() => onStart(length, level)} disabled={engineOk === false}>
+                <Icon name="play" /> Start {length}-point match · {levelInfo(level).name}
               </button>
               <span className="muted">Doubling cube and Crawford rule included.</span>
             </div>
@@ -663,7 +690,9 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
                     <div key={h.matchId} className="historyMatch">
                       <div className="historyHead">
                         <div>
-                          <div className="title">{h.matchLength}-point match</div>
+                          <div className="title">
+                            {h.matchLength}-point match · {levelInfo(h.botLevel).name}
+                          </div>
                           <div className="date">{formatDate(h.startedAt)}</div>
                         </div>
                         <div>
@@ -712,7 +741,7 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
               <span className="stepNum">1</span>
               <div>
                 <strong>Play a match</strong>
-                <span>gnubg plays at full strength, with the doubling cube.</span>
+                <span>Pick Easy to Expert; Expert is gnubg at full strength. Doubling cube included.</span>
               </div>
             </li>
             <li>

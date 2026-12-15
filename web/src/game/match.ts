@@ -1,4 +1,5 @@
 // Match and game flow: opening roll, doubling cube, Crawford rule, scoring.
+import type { BotLevel } from '../levels'
 import { initialPosition, legalPlays, other, winKind, type Play, type Player, type Position } from './rules'
 
 export type Dice = [number, number]
@@ -58,6 +59,8 @@ export interface MatchState {
   abandoned?: boolean
   /** The learning path's practice game: gnubg hints are offered. */
   practice?: boolean
+  /** Bot strength; missing on matches saved before levels existed (= expert). */
+  level?: BotLevel
 }
 
 const rollDie = () => 1 + Math.floor(Math.random() * 6)
@@ -78,8 +81,8 @@ function newGame(number: number, crawford: boolean): GameState {
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
-export function newMatch(length: number): MatchState {
-  return { id: newId(), length, score: [0, 0], crawfordUsed: false, game: newGame(1, false), games: [] }
+export function newMatch(length: number, level?: BotLevel): MatchState {
+  return { id: newId(), length, level, score: [0, 0], crawfordUsed: false, game: newGame(1, false), games: [] }
 }
 
 function withGame(m: MatchState, g: Partial<GameState>): MatchState {

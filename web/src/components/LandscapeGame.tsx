@@ -2,6 +2,7 @@
 // the scores, pips, match details and buttons sit on the board's wooden sides.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { MatchState } from '../game/match'
+import { levelInfo } from '../levels'
 import { Icon } from './ui'
 
 const QUERY = '(orientation: landscape) and (max-height: 560px)'
@@ -92,7 +93,7 @@ export function LandscapeGame(p: Props) {
             <div>
               <strong>{p.match.practice ? 'Practice game' : `${p.match.length}-point match`}</strong>
               <small>
-                {!p.match.practice && `Game ${g.number}`}
+                {!p.match.practice && `Game ${g.number} · ${levelInfo(p.match.level).name} bot`}
                 {g.crawford && ' · Crawford'}
                 {g.cube.value > 1 && ` · cube ${g.cube.value}`}
               </small>
