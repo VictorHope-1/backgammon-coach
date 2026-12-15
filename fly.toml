@@ -8,6 +8,8 @@ primary_region = "lhr"
 [env]
   PORT = "8080"
   DATA_DIR = "/data"
+  # usernames (any case, comma-separated) that can open the admin page (#/admin)
+  ADMIN_USERS = "Victor"
 
 [mounts]
   source = "bgc_data"
