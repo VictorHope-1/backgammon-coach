@@ -1,6 +1,6 @@
-# Fly.io config. Set `app` to the name chosen at `fly launch`.
+# Fly.io config. The app was created as frosty-grove-201 (London) on 2026-12-15.
 # Secrets: fly secrets set INVITE_CODE=...
-app = "backgammon-coach"
+app = "frosty-grove-201"
 primary_region = "lhr"
 
 [build]
