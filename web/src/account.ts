@@ -1,6 +1,8 @@
 // Accounts on the hosted app (server/server.mjs). Without that server (running
 // locally with `npm run dev`), the app works as before with no sign-in.
 
+const LAST_USER = 'bg-coach-last-user'
+
 export type AuthState = { mode: 'local' } | { mode: 'signedOut'; invite: boolean } | { mode: 'signedIn'; username: string }
 
 async function json<T>(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: T }> {
@@ -16,10 +18,17 @@ export async function checkAuth(): Promise<AuthState> {
     const cfg = await json<{ accounts?: boolean; invite?: boolean }>('/api/config')
     if (!cfg.ok || !cfg.data.accounts) return { mode: 'local' }
     const me = await json<{ username?: string }>('/api/me')
-    if (me.ok && me.data.username) return { mode: 'signedIn', username: me.data.username }
+    if (me.ok && me.data.username) {
+      localStorage.setItem(LAST_USER, me.data.username)
+      return { mode: 'signedIn', username: me.data.username }
+    }
+    localStorage.removeItem(LAST_USER)
     return { mode: 'signedOut', invite: !!cfg.data.invite }
   } catch {
-    return { mode: 'local' }
+    // Offline (the installed app with no signal): carry on as the last signed-in
+    // player, so their puzzles and history still work; it syncs when back online.
+    const last = localStorage.getItem(LAST_USER)
+    return last ? { mode: 'signedIn', username: last } : { mode: 'local' }
   }
 }
 
@@ -36,5 +45,6 @@ async function post(path: string, body: unknown): Promise<string> {
 export const signIn = (username: string, password: string) => post('/api/login', { username, password })
 export const signUp = (username: string, password: string, invite: string) => post('/api/signup', { username, password, invite })
 export async function signOut() {
+  localStorage.removeItem(LAST_USER)
   await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' })
 }

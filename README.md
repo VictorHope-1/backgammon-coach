@@ -3,7 +3,7 @@
 A web app for playing backgammon against GNU Backgammon (gnubg) and getting
 chess.com-style coaching on your games.
 
-**Status:** steps 1 to 3 of the plan. You can play matches (1, 3, 5 or 7 points) against gnubg,
+**Status:** version 1: play, review, puzzles, accounts, installable on phones. You can play matches (1, 3, 5 or 7 points) against gnubg,
 with the doubling cube and the Crawford rule, then review each game: gnubg judges every checker
 play, double, take and pass, and labels it best, good, inaccuracy, mistake or blunder.
 
@@ -37,6 +37,40 @@ Moves with only one legal play are marked *Forced*.
   its review once it has been run. The start screen lists past matches with their accuracy, and
   saved reviews reopen without the engine. The review lives in `web/src/game/review.ts`
 and the screen in `web/src/components/Review.tsx`.
+
+### Puzzles
+
+The **Puzzles** tab has thousands of positions where one answer is clearly best: checker plays,
+double / no double, and take / pass (money play and match scores). They come from gnubg playing
+itself; a position becomes a puzzle only when gnubg's best choice beats the next one by at least
+0.04 equity at both 2-ply and 3-ply (`tools/puzzles/`).
+
+- **Rated solving**, chess.com-style: your first try at each puzzle moves your puzzle rating (Elo,
+  starting at 1200), and puzzles are picked near your rating. Train everything, only checker plays,
+  only cube decisions, or one of 21 themes (openings, blitz, priming, bear-off, too good to double...).
+- **Answers and explanations**: after each puzzle you see gnubg's top moves with the equity each one
+  loses and its winning chances, plain-English notes on why the best move is better, and the key idea
+  of the theme. The **library** lists every puzzle with filters, and shows any answer on request.
+- **Daily puzzle**, streaks and recent attempts. Progress is saved in the browser and, on the hosted
+  app, on the server too, so it follows you between phone and laptop.
+
+Rebuilding the library (needs gnubg; takes about an hour on 3 cores):
+
+```
+for s in 1 2 3; do SEED=$s GAMES=250 OUT=cands-$s.jsonl gnubg -q -t -p tools/puzzles/generate.py & done; wait
+python3 tools/puzzles/build.py cands-*.jsonl > web/public/puzzles/library.json
+```
+
+`web/src/puzzles/library.test.ts` checks every stored answer against the app's own move rules.
+
+### Phones: install it as an app
+
+The hosted app is a Progressive Web App. Open it in Chrome on Android and tap **Install** (or the
+menu's *Add to Home screen*); on iPhone open it in Safari, tap Share, then **Add to Home Screen**.
+It then opens full screen with its own icon, like a native app. The app and the puzzle library are
+cached (`web/public/sw.js`), so puzzles, the library and saved reviews work offline; playing gnubg
+and new reviews need a connection. Laptops can install it from Chrome or Edge the same way, or just
+use the browser.
 
 ## How it fits together
 
@@ -84,6 +118,10 @@ fly volumes create bgc_data --size 1
 fly secrets set INVITE_CODE=choose-something
 fly deploy
 ```
+
+After that first deploy, every merge to `main` deploys itself: create a token with
+`fly tokens create deploy -x 999999h` and add it to the GitHub repository as the Actions secret
+`FLY_API_TOKEN` (`.github/workflows/deploy.yml`). Until the secret exists, the workflow only runs the tests.
 
 The machine stops when nobody is playing and starts again on the next visit, which takes a few seconds.
 

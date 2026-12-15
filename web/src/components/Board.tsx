@@ -32,6 +32,8 @@ interface Props {
   targets: Set<number> // clickable destinations (0 = off)
   onSource: (n: number) => void
   onTarget: (n: number) => void
+  /** Tray labels for [you, opponent]. */
+  names?: [string, string]
 }
 
 export function Board(p: Props) {
@@ -113,8 +115,8 @@ export function Board(p: Props) {
       <rect x={BAR_X + 4} y={TOP} width={52} height={720} rx={6} fill="#24180f" />
       <rect x={TRAY_X + 8} y={TOP} width={88} height={720} rx={6} fill="#1f150d" />
       <line x1={TRAY_X + 14} x2={TRAY_X + 90} y1={380} y2={380} stroke="rgba(240,225,200,0.12)" strokeWidth={2} />
-      <text x={TRAY_X + 52} y={372} textAnchor="middle" className="trayLabel">gnubg</text>
-      <text x={TRAY_X + 52} y={398} textAnchor="middle" className="trayLabel">YOU</text>
+      <text x={TRAY_X + 52} y={372} textAnchor="middle" className="trayLabel">{p.names?.[1] ?? 'gnubg'}</text>
+      <text x={TRAY_X + 52} y={398} textAnchor="middle" className="trayLabel">{p.names?.[0] ?? 'YOU'}</text>
 
       {Array.from({ length: 24 }, (_, i) => i + 1).map((n) => {
         const x = pointX(n)
@@ -156,6 +158,7 @@ export function Board(p: Props) {
               width={W}
               height={340}
               className="hit"
+              data-point={n}
               onClick={() => (p.targets.has(n) ? p.onTarget(n) : p.onSource(n))}
             />
           </g>
@@ -165,7 +168,7 @@ export function Board(p: Props) {
       {/* bar: bot top half, human bottom half */}
       {pos[1][24] > 0 && checker(BAR_X + 30, 300, 1, 'bar1', pos[1][24] > 1 ? pos[1][24] : undefined)}
       {pos[0][24] > 0 && (
-        <g onClick={() => p.sources.has(BAR) && p.onSource(BAR)} className={p.sources.has(BAR) ? 'clickable' : ''}>
+        <g onClick={() => p.sources.has(BAR) && p.onSource(BAR)} className={p.sources.has(BAR) ? 'clickable' : ''} data-point={BAR}>
           {checker(
             BAR_X + 30,
             460,
@@ -185,7 +188,7 @@ export function Board(p: Props) {
         <rect key={`oh${k}`} x={TRAY_X + 17} y={BOTTOM - 22 - k * 16} width={70} height={12} rx={3} fill={ref('ck0')} stroke="#b9b0a0" />
       ))}
       {p.targets.has(OFF) && (
-        <rect x={TRAY_X + 8} y={440} width={88} height={300} rx={6} className="target-tray" onClick={() => p.onTarget(OFF)} />
+        <rect x={TRAY_X + 8} y={440} width={88} height={300} rx={6} className="target-tray" data-point={OFF} onClick={() => p.onTarget(OFF)} />
       )}
 
       {/* cube */}

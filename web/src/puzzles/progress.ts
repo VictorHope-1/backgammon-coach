@@ -1,0 +1,169 @@
+// Puzzle progress: your puzzle rating (Elo-style, like chess.com), streaks and every
+// attempt. Kept in localStorage; when signed in to the hosted app it is also saved
+// on the server (/api/puzzles), so it follows you between your phone and laptop.
+import { useSyncExternalStore } from 'react'
+import type { Puzzle } from './library'
+
+export interface Attempt {
+  id: string
+  ok: boolean
+  at: number
+  /** Rating change; 0 for practice (unrated) attempts. */
+  delta: number
+  /** The answer you gave, e.g. "13/7 8/7" or "Take". */
+  answer?: string
+}
+
+export interface Progress {
+  rating: number
+  rated: number // number of rated attempts
+  streak: number
+  bestStreak: number
+  /** First attempt at each puzzle, by id. Later tries are practice and don't change this. */
+  first: Record<string, Attempt>
+  /** Most recent attempts, newest first. */
+  recent: Attempt[]
+  updatedAt: number
+}
+
+const START_RATING = 1200
+const BASE_KEY = 'bg-coach-puzzles'
+let account: string | null = null
+const key = () => (account ? `${BASE_KEY}:${account}` : BASE_KEY)
+
+const fresh = (): Progress => ({ rating: START_RATING, rated: 0, streak: 0, bestStreak: 0, first: {}, recent: [], updatedAt: 0 })
+
+let state: Progress = read()
+const listeners = new Set<() => void>()
+
+function read(): Progress {
+  try {
+    const s = localStorage.getItem(key())
+    return s ? { ...fresh(), ...(JSON.parse(s) as Progress) } : fresh()
+  } catch {
+    return fresh()
+  }
+}
+
+function write(p: Progress, push = true) {
+  state = p
+  try {
+    localStorage.setItem(key(), JSON.stringify(p))
+  } catch {
+    // storage full or blocked: keep going in memory
+  }
+  listeners.forEach((l) => l())
+  if (push) schedulePush()
+}
+
+let pushTimer: ReturnType<typeof setTimeout> | null = null
+function schedulePush() {
+  if (!account) return
+  if (pushTimer) clearTimeout(pushTimer)
+  pushTimer = setTimeout(() => {
+    fetch('/api/puzzles', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(state),
+    }).catch(() => {}) // sent again with the next attempt
+  }, 800)
+}
+
+/** Switch to the signed-in player's progress (null = this browser only). */
+export async function setPuzzleAccount(username: string | null) {
+  account = username
+  write(read(), false)
+  if (!account) return
+  try {
+    const r = await fetch('/api/puzzles', { credentials: 'same-origin' })
+    if (!r.ok) return
+    const server = (await r.json()) as Progress | null
+    // keep whichever copy has seen more recent activity
+    if (server && server.updatedAt > state.updatedAt) write({ ...fresh(), ...server }, false)
+    else if (state.updatedAt > 0) schedulePush()
+  } catch {
+    // offline: the local copy is used and pushed later
+  }
+}
+
+export function getProgress(): Progress {
+  return state
+}
+
+export function useProgress(): Progress {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => state,
+  )
+}
+
+/** Chance of solving a puzzle of rating `r` at player rating `you` (Elo). */
+export function expected(you: number, r: number): number {
+  return 1 / (1 + 10 ** ((r - you) / 400))
+}
+
+/** Record an attempt. Rated attempts move your rating; returns the change. */
+export function recordAttempt(p: Puzzle, ok: boolean, rated: boolean, answer?: string): number {
+  const s = state
+  const firstTime = !s.first[p.id]
+  const isRated = rated && firstTime
+  let delta = 0
+  if (isRated) {
+    const k = s.rated < 20 ? 40 : s.rated < 60 ? 28 : 20
+    delta = Math.round(k * ((ok ? 1 : 0) - expected(s.rating, p.rating)))
+    if (ok && delta < 1) delta = 1
+    if (!ok && delta > -1) delta = -1
+  }
+  const at = Date.now()
+  const attempt: Attempt = { id: p.id, ok, at, delta, answer }
+  const streak = isRated ? (ok ? s.streak + 1 : 0) : s.streak
+  write({
+    ...s,
+    rating: s.rating + delta,
+    rated: s.rated + (isRated ? 1 : 0),
+    streak,
+    bestStreak: Math.max(s.bestStreak, streak),
+    first: firstTime ? { ...s.first, [p.id]: attempt } : s.first,
+    recent: [attempt, ...s.recent].slice(0, 100),
+    updatedAt: at,
+  })
+  return delta
+}
+
+export function resetProgress() {
+  write({ ...fresh(), updatedAt: Date.now() })
+}
+
+/**
+ * The next rated puzzle: one you haven't tried, close to your rating, from the
+ * chosen theme ('all', 'move', 'cube' or a theme name). Slightly randomised.
+ */
+export function pickNext(all: Puzzle[], filter: string, exclude?: string): Puzzle | undefined {
+  const s = state
+  const pool = all.filter((p) => !s.first[p.id] && p.id !== exclude && matchesFilter(p, filter))
+  if (pool.length === 0) return undefined
+  // aim a little above your rating, chess.com-style, with some spread
+  const target = s.rating + 50 + (Math.random() - 0.5) * 300
+  let best: Puzzle | undefined
+  let bestD = Infinity
+  for (let i = 0; i < 200; i++) {
+    const p = pool[Math.floor(Math.random() * pool.length)]
+    const d = Math.abs(p.rating - target)
+    if (d < bestD) {
+      best = p
+      bestD = d
+    }
+  }
+  return best
+}
+
+export function matchesFilter(p: Puzzle, filter: string): boolean {
+  if (filter === 'all') return true
+  if (filter === 'move') return p.kind === 'move'
+  if (filter === 'cube') return p.kind !== 'move'
+  return p.themes.includes(filter)
+}

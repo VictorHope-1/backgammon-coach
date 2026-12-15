@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 import { BOT, botStep, botToAct } from './bot'
-import { Board, diceFaces } from './components/Board'
+import { Board } from './components/Board'
+import { InstallHint } from './components/InstallHint'
 import { AccuracyBadge, Review } from './components/Review'
 import { Alert, AppBar, Icon, useConfirm } from './components/ui'
 import { accuracy, combineSummaries, performanceRating, ratingName } from './game/review'
@@ -21,7 +22,8 @@ import {
   take,
   type MatchState,
 } from './game/match'
-import { applyStep, legalSequences, pipCount, stepsToText, type Step } from './game/rules'
+import { pipCount, stepsToText } from './game/rules'
+import { useMoveInput } from './useMoveInput'
 
 const BASE_SAVE_KEY = 'bg-coach-match'
 const HUMAN = 0 as const
@@ -47,8 +49,6 @@ interface AppProps {
 export default function App({ user }: AppProps) {
   const SAVE_KEY = user ? `${BASE_SAVE_KEY}:${user}` : BASE_SAVE_KEY
   const [match, setMatch] = useState<MatchState | null>(() => load(SAVE_KEY))
-  const [partial, setPartial] = useState<Step[]>([])
-  const [selected, setSelected] = useState<number | null>(null)
   const [thinking, setThinking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [engineOk, setEngineOk] = useState<boolean | null>(null)
@@ -89,37 +89,8 @@ export default function App({ user }: AppProps) {
   const g = match?.game
   const humanMoving = !!g && g.phase === 'moving' && g.turn === HUMAN && !!g.dice
 
-  const sequences = useMemo(
-    () => (humanMoving && g?.dice ? legalSequences(g.pos, HUMAN, g.dice) : []),
-    [humanMoving, g?.pos, g?.dice],
-  )
-  const fullLength = sequences.length ? sequences[0].steps.length : 0
-  const matching = sequences.filter((s) =>
-    partial.every((st, i) => s.steps[i] && s.steps[i].from === st.from && s.steps[i].to === st.to),
-  )
-  const shownPos = useMemo(() => {
-    if (!g) return null
-    let pos = g.pos
-    for (const st of partial) pos = applyStep(pos, HUMAN, st.from, st.to).pos
-    return pos
-  }, [g, partial])
-
-  const k = partial.length
-  const nextSteps = matching.map((s) => s.steps[k]).filter(Boolean)
-  const sources = new Set(nextSteps.map((s) => s.from))
-  // destinations for the selected checker: one die, or two dice with the same checker
-  const targetMap = new Map<number, Step[]>()
-  if (selected !== null) {
-    for (const s of matching) {
-      const a = s.steps[k]
-      if (!a || a.from !== selected) continue
-      if (!targetMap.has(a.to)) targetMap.set(a.to, [a])
-      const b = s.steps[k + 1]
-      if (b && b.from === a.to && a.to !== 0 && !targetMap.has(b.to)) targetMap.set(b.to, [a, b])
-    }
-  }
-  const complete = humanMoving && k === fullLength
-  const noMoves = humanMoving && fullLength === 0
+  const input = useMoveInput(g?.pos ?? null, g?.dice ?? null, humanMoving)
+  const { partial, selected, shownPos, complete, noMoves, usedFlags, onSource, onTarget } = input
 
   // With no legal moves, show the dice briefly, then end the turn automatically.
   useEffect(() => {
@@ -130,10 +101,7 @@ export default function App({ user }: AppProps) {
     return () => clearTimeout(t)
   }, [noMoves, match])
 
-  const resetMove = () => {
-    setPartial([])
-    setSelected(null)
-  }
+  const resetMove = input.reset
 
   const act = (fn: (m: MatchState) => MatchState) => {
     if (!match) return
@@ -145,36 +113,11 @@ export default function App({ user }: AppProps) {
     }
   }
 
-  const onSource = (n: number) => setSelected(selected === n ? null : n)
-  const onTarget = (n: number) => {
-    const steps = targetMap.get(n)
-    if (!steps) return
-    const np = [...partial, ...steps]
-    setPartial(np)
-    const last = steps[steps.length - 1].to
-    // keep the same checker selected if it can keep moving
-    const still = sequences.some(
-      (s) => np.every((st, i) => s.steps[i]?.from === st.from && s.steps[i]?.to === st.to) && s.steps[np.length]?.from === last,
-    )
-    setSelected(still && last !== 0 ? last : null)
-  }
-
   const confirm = () => {
-    if (!match || !complete) return
-    const seq = matching.find((s) => s.steps.length === k)
-    if (seq) act((m) => playMove(m, seq))
+    const seq = input.play
+    if (!match || !seq) return
+    act((m) => playMove(m, seq))
   }
-
-  const usedFlags = (() => {
-    if (!g?.dice || g.turn !== HUMAN) return []
-    const faces = diceFaces(g.dice)
-    const flags = faces.map(() => false)
-    for (const st of partial) {
-      const i = faces.findIndex((f, j) => !flags[j] && f === st.die)
-      if (i >= 0) flags[i] = true
-    }
-    return flags
-  })()
 
   const reviewed = reviewing ? loadHistory().find((h) => h.id === reviewing) : undefined
   if (reviewed) {
@@ -272,9 +215,9 @@ export default function App({ user }: AppProps) {
               usedFlags={usedFlags}
               diceOwner={g.dice ? g.turn : null}
               cube={g.cube}
-              sources={humanMoving && !complete ? sources : new Set()}
+              sources={input.sources}
               selected={selected}
-              targets={new Set(targetMap.keys())}
+              targets={input.targets}
               onSource={onSource}
               onTarget={onTarget}
             />
@@ -285,7 +228,7 @@ export default function App({ user }: AppProps) {
           <PlayerCard
             player={1}
             name="gnubg"
-            meta={`GNU Backgammon · ${pipCount(shownPos[1])} pips`}
+            meta={`${pipCount(shownPos[1])} pips`}
             score={match.score[1]}
             active={live && g.turn === BOT}
             thinking={thinking}
@@ -526,6 +469,7 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
       <main className="page home">
         <div className="homeMain">
           {engineOk === false && <EngineOffline />}
+          <InstallHint />
           <section className="card hero">
             <div className="eyebrow">New match</div>
             <h1>Play GNU Backgammon. Learn from every move.</h1>

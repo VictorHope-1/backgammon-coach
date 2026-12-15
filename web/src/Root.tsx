@@ -5,10 +5,14 @@ import { checkAuth, signOut, type AuthState } from './account'
 import { SignIn } from './components/SignIn'
 import { AccountContext } from './components/ui'
 import { pullHistory, setAccount } from './history'
+import { useRoute } from './nav'
+import Puzzles from './puzzles/Puzzles'
+import { setPuzzleAccount } from './puzzles/progress'
 
 export default function Root() {
   const [auth, setAuth] = useState<AuthState | null>(null)
   const [ready, setReady] = useState(false)
+  const route = useRoute()
 
   useEffect(() => {
     checkAuth().then(setAuth)
@@ -19,7 +23,7 @@ export default function Root() {
     let cancelled = false
     const user = auth.mode === 'signedIn' ? auth.username : null
     setAccount(user)
-    const load = user ? pullHistory() : Promise.resolve()
+    const load = Promise.all([user ? pullHistory() : Promise.resolve(), setPuzzleAccount(user)])
     load.catch(() => {}).finally(() => !cancelled && setReady(true))
     return () => {
       cancelled = true
@@ -42,7 +46,7 @@ export default function Root() {
   }
   return (
     <AccountContext.Provider value={{ user, onSignOut }}>
-      <App key={user ?? 'local'} user={user} />
+      {route.page === 'play' ? <App key={user ?? 'local'} user={user} /> : <Puzzles route={route} />}
     </AccountContext.Provider>
   )
 }

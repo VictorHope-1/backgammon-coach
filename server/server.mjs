@@ -15,6 +15,7 @@ import { createServer } from 'node:http'
 import { extname, join, normalize, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
+import { createGzip } from 'node:zlib'
 
 const scrypt = promisify(scryptCb)
 
@@ -43,6 +44,11 @@ db.exec(`
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     expires_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS puzzle_progress (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS games (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     id TEXT NOT NULL,
@@ -68,6 +74,11 @@ const q = {
      ON CONFLICT (user_id, id) DO UPDATE SET match_id = excluded.match_id, data = excluded.data, updated_at = excluded.updated_at`,
   ),
   dropMatch: db.prepare('DELETE FROM games WHERE user_id = ? AND match_id = ?'),
+  puzzles: db.prepare('SELECT data FROM puzzle_progress WHERE user_id = ?'),
+  putPuzzles: db.prepare(
+    `INSERT INTO puzzle_progress (user_id, data, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`,
+  ),
 }
 
 // ---------- passwords and sessions ----------
@@ -203,6 +214,19 @@ async function api(req, res, path) {
     return res.end(`[${rows.map((r) => r.data).join(',')}]`)
   }
 
+  // puzzle rating and attempts: one JSON document per player (web/src/puzzles/progress.ts)
+  if (path === '/api/puzzles' && req.method === 'GET') {
+    const row = q.puzzles.get(user.id)
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+    return res.end(row ? row.data : 'null')
+  }
+  if (path === '/api/puzzles' && req.method === 'PUT') {
+    const p = await readJson(req)
+    if (!p || typeof p.rating !== 'number' || typeof p.first !== 'object' || !Array.isArray(p.recent)) return send(res, 400, { error: 'bad progress' })
+    q.putPuzzles.run(user.id, JSON.stringify(p), Date.now())
+    return send(res, 200, { ok: true })
+  }
+
   let m = /^\/api\/history\/games\/([A-Za-z0-9:%_-]{1,120})$/.exec(path)
   if (m) m[1] = decodeURIComponent(m[1])
   if (m && req.method === 'PUT') {
@@ -248,18 +272,35 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 }
 
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg', '.json', '.webmanifest'])
+
 function serveStatic(req, res, path) {
   let file = normalize(join(STATIC_DIR, decodeURIComponent(path)))
   if (!file.startsWith(STATIC_DIR)) return send(res, 400, { error: 'bad path' })
   if (!existsSync(file) || statSync(file).isDirectory()) file = join(STATIC_DIR, 'index.html')
   if (!existsSync(file)) return send(res, 404, { error: 'web app not built' })
+  const st = statSync(file)
   const hashed = path.startsWith('/assets/')
-  res.writeHead(200, {
-    'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
+  const ext = extname(file)
+  const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`
+  const gzip = COMPRESSIBLE.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')
+  const headers = {
+    'Content-Type': TYPES[ext] ?? 'application/octet-stream',
+    // the service worker file must never be cached, or the installed app won't update
     'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
     'X-Content-Type-Options': 'nosniff',
-  })
-  createReadStream(file).pipe(res)
+    ETag: etag,
+    Vary: 'Accept-Encoding',
+  }
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, headers)
+    return res.end()
+  }
+  if (gzip) headers['Content-Encoding'] = 'gzip'
+  res.writeHead(200, headers)
+  if (req.method === 'HEAD') return res.end()
+  const stream = createReadStream(file)
+  ;(gzip ? stream.pipe(createGzip()) : stream).pipe(res)
 }
 
 // ---------- server ----------
