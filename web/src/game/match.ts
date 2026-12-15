@@ -56,6 +56,8 @@ export interface MatchState {
   winner?: Player
   /** The player stopped the match early; its games can still be reviewed. */
   abandoned?: boolean
+  /** The learning path's practice game: gnubg hints are offered. */
+  practice?: boolean
 }
 
 const rollDie = () => 1 + Math.floor(Math.random() * 6)

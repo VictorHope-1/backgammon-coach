@@ -1,5 +1,7 @@
 // Shared UI building blocks: app bar, engine status, icons, confirm dialog.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { useRoute } from '../nav'
 
 /** Signed-in player on the hosted app (null when running locally), shown in the app bar. */
 export const AccountContext = createContext<{ user: string | null; onSignOut: () => void }>({ user: null, onSignOut: () => {} })
@@ -27,20 +29,55 @@ export function EngineStatus({ ok }: { ok: boolean | null }) {
   )
 }
 
-export function AppBar({ engineOk, crumbs, actions }: { engineOk: boolean | null; crumbs?: ReactNode; actions?: ReactNode }) {
+export function AppBar({ engineOk, crumbs, actions }: { engineOk?: boolean | null; crumbs?: ReactNode; actions?: ReactNode }) {
   return (
     <header className="appbar">
       <div className="appbarLeft">
-        <Logo />
-        <span className="brand">Backgammon Coach</span>
+        <a href="#/" className="brandLink" aria-label="Backgammon Coach home">
+          <Logo />
+          <span className="brand">Backgammon Coach</span>
+        </a>
+        <MainNav />
         {crumbs && <span className="crumbs">{crumbs}</span>}
       </div>
       <div className="appbarRight">
         {actions}
-        <EngineStatus ok={engineOk} />
+        {engineOk !== undefined && <EngineStatus ok={engineOk} />}
         <UserMenu />
       </div>
     </header>
+  )
+}
+
+/** Play / Puzzles tabs: in the app bar on wide screens, a bottom tab bar on phones. */
+function MainNav() {
+  const route = useRoute()
+  const section = route.page === 'play' ? 'play' : route.page === 'learn' || route.page === 'lesson' ? 'learn' : 'puzzles'
+  const tab = (id: string, href: string, icon: 'play' | 'puzzle' | 'book', label: string) => (
+    <a href={href} className={section === id ? 'on' : ''} aria-current={section === id ? 'page' : undefined}>
+      <Icon name={icon} size={18} /> <span>{label}</span>
+    </a>
+  )
+  const links = (
+    <>
+      {tab('play', '#/', 'play', 'Play')}
+      {tab('puzzles', '#/puzzles', 'puzzle', 'Puzzles')}
+      {tab('learn', '#/learn', 'book', 'Learn')}
+    </>
+  )
+  return (
+    <>
+      <nav className="mainNav" aria-label="Main">
+        {links}
+      </nav>
+      {/* outside the app bar: its backdrop blur would pin a fixed bar to the header */}
+      {createPortal(
+        <nav className="tabBar" aria-label="Main">
+          {links}
+        </nav>,
+        document.body,
+      )}
+    </>
   )
 }
 
@@ -73,7 +110,7 @@ export function Alert({ tone = 'warn', children }: { tone?: 'warn' | 'danger' | 
   )
 }
 
-export function Icon({ name, size = 16 }: { name: 'back' | 'prev' | 'next' | 'trash' | 'flag' | 'play' | 'chart'; size?: number }) {
+export function Icon({ name, size = 16 }: { name: 'back' | 'prev' | 'next' | 'trash' | 'flag' | 'play' | 'chart' | 'puzzle' | 'check' | 'x' | 'bulb' | 'list' | 'fire' | 'book' | 'lock'; size?: number }) {
   const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
@@ -84,6 +121,16 @@ export function Icon({ name, size = 16 }: { name: 'back' | 'prev' | 'next' | 'tr
       {name === 'flag' && <path d="M5 21 V4 M5 4 H17 L15 8 L17 12 H5" {...p} />}
       {name === 'play' && <path d="M7 5 L19 12 L7 19 Z" {...p} />}
       {name === 'chart' && <path d="M4 20 V10 M10 20 V4 M16 20 V13 M22 20 H2" {...p} />}
+      {name === 'puzzle' && (
+        <path d="M5 8 H9 A2.5 2.5 0 1 1 14 8 H18 V12 A2.5 2.5 0 1 1 18 17 V20 H5 Z" {...p} />
+      )}
+      {name === 'check' && <path d="M5 12.5 L10 17.5 L19 7" {...p} />}
+      {name === 'x' && <path d="M6 6 L18 18 M18 6 L6 18" {...p} />}
+      {name === 'bulb' && <path d="M9 18 H15 M10 21 H14 M12 3 A6 6 0 0 0 8 13.5 C9 14.5 9 15.5 9 16 H15 C15 15.5 15 14.5 16 13.5 A6 6 0 0 0 12 3 Z" {...p} />}
+      {name === 'book' && <path d="M4 5 A2 2 0 0 1 6 3 H20 V19 H6 A2 2 0 0 0 4 21 Z M4 21 A2 2 0 0 1 6 19 M8 7 H16" {...p} />}
+      {name === 'lock' && <path d="M6 11 H18 V21 H6 Z M8 11 V8 A4 4 0 0 1 16 8 V11" {...p} />}
+      {name === 'list' && <path d="M8 6 H20 M8 12 H20 M8 18 H20 M4 6 H4.01 M4 12 H4.01 M4 18 H4.01" {...p} />}
+      {name === 'fire' && <path d="M12 3 C13 7 17 8 17 13.5 A5 5 0 0 1 7 13.5 C7 11 8.5 9.5 9.5 9 C9.5 11 10.5 12 11.5 12 C11.5 8.5 11 5.5 12 3 Z" {...p} />}
     </svg>
   )
 }

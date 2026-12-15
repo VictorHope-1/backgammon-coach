@@ -32,6 +32,12 @@ interface Props {
   targets: Set<number> // clickable destinations (0 = off)
   onSource: (n: number) => void
   onTarget: (n: number) => void
+  /** Extra wood on each side (SVG units), so the board can fill a wide landscape screen. */
+  wide?: number
+  /** Points to light up (lessons). */
+  highlight?: number[]
+  /** Tray labels for [you, opponent]. */
+  names?: [string, string]
 }
 
 export function Board(p: Props) {
@@ -77,7 +83,12 @@ export function Board(p: Props) {
   const offBot = borneOff(pos[1])
 
   return (
-    <svg viewBox="0 0 960 760" className="board" role="img" aria-label="Backgammon board">
+    <svg
+      viewBox={`${-(p.wide ?? 0)} 0 ${960 + 2 * (p.wide ?? 0)} 760`}
+      className="board"
+      role="img"
+      aria-label="Backgammon board"
+    >
       <defs>
         <linearGradient id={`wood${uid}`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#4a3424" />
@@ -107,14 +118,14 @@ export function Board(p: Props) {
         </radialGradient>
       </defs>
 
-      <rect x={20} y={0} width={930} height={760} rx={16} fill={ref('wood')} />
+      <rect x={20 - (p.wide ?? 0)} y={0} width={930 + 2 * (p.wide ?? 0)} height={760} rx={16} fill={ref('wood')} />
       <rect x={LEFT} y={TOP} width={360} height={720} rx={4} fill={ref('felt')} />
       <rect x={RIGHT} y={TOP} width={360} height={720} rx={4} fill={ref('felt')} />
       <rect x={BAR_X + 4} y={TOP} width={52} height={720} rx={6} fill="#24180f" />
       <rect x={TRAY_X + 8} y={TOP} width={88} height={720} rx={6} fill="#1f150d" />
       <line x1={TRAY_X + 14} x2={TRAY_X + 90} y1={380} y2={380} stroke="rgba(240,225,200,0.12)" strokeWidth={2} />
-      <text x={TRAY_X + 52} y={372} textAnchor="middle" className="trayLabel">gnubg</text>
-      <text x={TRAY_X + 52} y={398} textAnchor="middle" className="trayLabel">YOU</text>
+      <text x={TRAY_X + 52} y={372} textAnchor="middle" className="trayLabel">{p.names?.[1] ?? 'gnubg'}</text>
+      <text x={TRAY_X + 52} y={398} textAnchor="middle" className="trayLabel">{p.names?.[0] ?? 'YOU'}</text>
 
       {Array.from({ length: 24 }, (_, i) => i + 1).map((n) => {
         const x = pointX(n)
@@ -126,6 +137,7 @@ export function Board(p: Props) {
           <g key={n}>
             <path d={d} className="point" fill={n % 2 ? ref('ptL') : ref('ptD')} />
             {p.targets.has(n) && <path d={d} className="targetGlow" />}
+            {p.highlight?.includes(n) && <path d={d} className="lessonGlow" />}
             <text x={x + W / 2} y={top ? TOP - 5 : BOTTOM + 15} className="pointnum" textAnchor="middle">
               {n}
             </text>
@@ -156,6 +168,7 @@ export function Board(p: Props) {
               width={W}
               height={340}
               className="hit"
+              data-point={n}
               onClick={() => (p.targets.has(n) ? p.onTarget(n) : p.onSource(n))}
             />
           </g>
@@ -165,7 +178,7 @@ export function Board(p: Props) {
       {/* bar: bot top half, human bottom half */}
       {pos[1][24] > 0 && checker(BAR_X + 30, 300, 1, 'bar1', pos[1][24] > 1 ? pos[1][24] : undefined)}
       {pos[0][24] > 0 && (
-        <g onClick={() => p.sources.has(BAR) && p.onSource(BAR)} className={p.sources.has(BAR) ? 'clickable' : ''}>
+        <g onClick={() => p.sources.has(BAR) && p.onSource(BAR)} className={p.sources.has(BAR) ? 'clickable' : ''} data-point={BAR}>
           {checker(
             BAR_X + 30,
             460,
@@ -185,7 +198,7 @@ export function Board(p: Props) {
         <rect key={`oh${k}`} x={TRAY_X + 17} y={BOTTOM - 22 - k * 16} width={70} height={12} rx={3} fill={ref('ck0')} stroke="#b9b0a0" />
       ))}
       {p.targets.has(OFF) && (
-        <rect x={TRAY_X + 8} y={440} width={88} height={300} rx={6} className="target-tray" onClick={() => p.onTarget(OFF)} />
+        <rect x={TRAY_X + 8} y={440} width={88} height={300} rx={6} className="target-tray" data-point={OFF} onClick={() => p.onTarget(OFF)} />
       )}
 
       {/* cube */}

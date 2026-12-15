@@ -72,19 +72,20 @@ export function explain(d: ReviewedDecision): string[] {
   return explainResponse(d)
 }
 
-function explainMove(d: ReviewedDecision): string[] {
+/** `otherName` names the move being compared with the best one (default: "yours"). */
+export function explainMove(d: ReviewedDecision, otherName?: string): string[] {
   const { position: before, playedPosition: played, bestPosition: best, player: p } = d
   if (!played || !best) return []
   const opp = other(p)
   const notes: string[] = []
   const subject = () => (notes.length === 0 ? 'The best move' : 'It')
-  const yours = d.player === 0 ? 'yours' : 'the move played'
+  const yours = otherName ?? (d.player === 0 ? 'yours' : 'the move played')
 
   // hitting
   const hitBest = best[opp][24] - before[opp][24]
   const hitPlayed = played[opp][24] - before[opp][24]
   if (hitBest > hitPlayed) {
-    notes.push(`${subject()} hits ${hitBest === 1 ? 'a checker' : plural(hitBest, 'checker')}, sending it back${hitPlayed > 0 ? ` (${yours} only hit ${hitPlayed})` : ''}.`)
+    notes.push(`${subject()} hits ${hitBest === 1 ? 'a checker, sending it back' : `${plural(hitBest, 'checker')}, sending them back`}${hitPlayed > 0 ? ` (${yours} only hit ${hitPlayed})` : ''}.`)
   } else if (hitPlayed > hitBest) {
     notes.push(`Hitting wasn't worth the risk here: the best move doesn't hit${hitBest > 0 ? ' as many' : ''}.`)
   }
