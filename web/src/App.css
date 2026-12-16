@@ -621,3 +621,5 @@ a.btn { text-decoration: none; }
 .adminTable th { color: var(--text-3); font-weight: 600; font-size: 0.8rem; }
 .adminTable tr:last-child td { border-bottom: 0; }
 .adminTable .num { text-align: right; font-variant-numeric: tabular-nums; }
+.engineCredit { margin: 14px 0 0; font-size: 0.78rem; color: var(--text-3); }
+.engineCredit a { color: inherit; }

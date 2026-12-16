@@ -45,8 +45,8 @@ export function SignIn({ invite, gameCode, onSignedIn }: Props) {
         <div className="authBrand">
           <Logo size={40} />
           <div>
-            <div className="authTitle">Backgammon Coach</div>
-            <div className="authSub">Play gnubg, then go back over your games and see what you missed.</div>
+            <div className="authTitle">Gammonly</div>
+            <div className="authSub">Play Monty, then go back over your games and see what you missed.</div>
           </div>
         </div>
         {game && (

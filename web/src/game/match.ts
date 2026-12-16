@@ -116,7 +116,7 @@ export function whyNoDouble(m: MatchState): string | null {
   const g = m.game
   if (m.length === 1) return "There's no doubling in a 1-point match."
   if (g.crawford) return "No doubling in the Crawford game."
-  if (g.cube.owner !== -1 && g.cube.owner !== g.turn) return 'gnubg owns the cube, so only gnubg can double.'
+  if (g.cube.owner !== -1 && g.cube.owner !== g.turn) return 'Monty owns the cube, so only Monty can double.'
   // a cube that already covers the match is dead
   if (m.score[g.turn] + g.cube.value >= m.length) return "You'd win the match by winning this game, so the cube is dead."
   return null

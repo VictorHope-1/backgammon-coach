@@ -285,7 +285,7 @@ function Answer({ puzzle, result, onNext, onRetry, rated, noMore }: { puzzle: Pu
         <div>
           <div className="resultTitle">{result.revealed ? 'Solution' : result.ok ? 'Correct' : 'Not quite'}</div>
           <div className="resultSub">
-            {result.ok ? `${best} is what gnubg plays.` : result.revealed ? `gnubg plays ${best}.` : `You went for ${result.answer}. The best is ${best}.`}
+            {result.ok ? `${best} is what Monty plays.` : result.revealed ? `Monty plays ${best}.` : `You went for ${result.answer}. The best is ${best}.`}
           </div>
         </div>
         {!result.practice && (
@@ -304,7 +304,7 @@ function Answer({ puzzle, result, onNext, onRetry, rated, noMore }: { puzzle: Pu
             </>
           ) : (
             <>
-              Your move isn't in gnubg's top {puzzle.moves.length}, so it gives up more than <strong>{lastLoss.toFixed(3)}</strong> equity.
+              Your move isn't in Monty's top {puzzle.moves.length}, so it gives up more than <strong>{lastLoss.toFixed(3)}</strong> equity.
             </>
           )}
         </div>
@@ -322,7 +322,7 @@ function Answer({ puzzle, result, onNext, onRetry, rated, noMore }: { puzzle: Pu
         <table className="alts">
           <thead>
             <tr>
-              <th>gnubg's top moves</th>
+              <th>Monty's top moves</th>
               <th className="num">Win</th>
               <th className="num">Loss</th>
             </tr>
@@ -410,7 +410,7 @@ function CubeTable({ p }: { p: CubePuzzle }) {
         </tbody>
       </table>
       <div className="verdictLoss">
-        gnubg's verdict: <strong>{p.verdict}</strong>
+        Monty's verdict: <strong>{p.verdict}</strong>
       </div>
     </>
   )

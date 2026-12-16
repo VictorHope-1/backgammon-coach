@@ -1,4 +1,4 @@
-// Backgammon Coach app server, for hosting the app for friends.
+// Gammonly app server, for hosting the app for friends.
 //
 // - Serves the built web app (web/dist).
 // - Accounts: username + password; signing up needs the invite code in INVITE_CODE.
@@ -682,4 +682,4 @@ setInterval(() => {
   q.dropOldFriendGames.run(Date.now() - INVITE_DAYS * 86400_000, Date.now() - 30 * 86400_000)
 }, 3600_000).unref()
 startEngine()
-server.listen(PORT, () => console.log(`Backgammon Coach server on :${PORT}`))
+server.listen(PORT, () => console.log(`Gammonly server on :${PORT}`))

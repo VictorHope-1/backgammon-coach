@@ -126,7 +126,7 @@ export function Board(p: Props) {
       <rect x={BAR_X + 4} y={TOP} width={52} height={720} rx={6} fill="#24180f" />
       <rect x={TRAY_X + 8} y={TOP} width={88} height={720} rx={6} fill="#1f150d" />
       <line x1={TRAY_X + 14} x2={TRAY_X + 90} y1={380} y2={380} stroke="rgba(240,225,200,0.12)" strokeWidth={2} />
-      <text x={TRAY_X + 52} y={372} textAnchor="middle" className="trayLabel">{p.names?.[1] ?? 'gnubg'}</text>
+      <text x={TRAY_X + 52} y={372} textAnchor="middle" className="trayLabel">{p.names?.[1] ?? 'Monty'}</text>
       <text x={TRAY_X + 52} y={398} textAnchor="middle" className="trayLabel">{p.names?.[0] ?? 'YOU'}</text>
 
       {Array.from({ length: 24 }, (_, i) => i + 1).map((n) => {

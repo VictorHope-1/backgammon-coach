@@ -135,7 +135,7 @@ function Hub({ all }: { all: Puzzle[] }) {
             <div className="eyebrow">Puzzles</div>
             <h1>Find the best move</h1>
             <p>
-              {all.length.toLocaleString()} positions from games gnubg played against itself ({moveCount.toLocaleString()} checker plays and{' '}
+              {all.length.toLocaleString()} positions from games Monty played against itself ({moveCount.toLocaleString()} checker plays and{' '}
               {(all.length - moveCount).toLocaleString()} cube decisions). Each has one clear best answer, checked at 3-ply. Get it right and
               your rating goes up. Right or wrong, you'll see why the answer is what it is.
             </p>
@@ -260,7 +260,7 @@ function Hub({ all }: { all: Puzzle[] }) {
                 <span className="stepNum">2</span>
                 <div>
                   <strong>See why</strong>
-                  <span>You get gnubg's top moves, how much equity each one gives up, and a short note on why.</span>
+                  <span>You get Monty's top moves, how much equity each one gives up, and a short note on why.</span>
                 </div>
               </li>
               <li>
@@ -454,7 +454,7 @@ function LibraryAnswer({ p }: { p: Puzzle }) {
             (next best {p.moves[1].text}, −{p.moves[1].loss.toFixed(3)})
           </span>
         )}
-        {p.kind !== 'move' && <span className="muted"> (gnubg: {p.verdict})</span>}
+        {p.kind !== 'move' && <span className="muted"> (Monty: {p.verdict})</span>}
       </div>
       <ul className="notes">
         {notes.map((n) => (

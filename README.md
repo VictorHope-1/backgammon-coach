@@ -1,4 +1,4 @@
-# Backgammon Coach
+# Gammonly
 
 A web app for playing backgammon against GNU Backgammon (gnubg) and getting
 chess.com-style coaching on your games.

@@ -8,7 +8,7 @@ import type { Player } from '../game/rules'
 import { Board } from './Board'
 import { Alert, AppBar, Icon } from './ui'
 
-const DEFAULT_NAMES: [string, string] = ['You', 'gnubg']
+const DEFAULT_NAMES: [string, string] = ['You', 'Monty']
 const LABEL_TEXT: Record<Label | 'forced', string> = {
   best: 'Best',
   good: 'Good',
@@ -152,7 +152,7 @@ export function Review({ game, matchLength, historyId, subtitle, engineOk = null
             <div className="spinner" />
             <h2>Analysing your game</h2>
             <p className="muted" style={{ margin: 0 }}>
-              gnubg is checking every decision. {total > 0 && `${done} of ${total} done.`}
+              Monty is checking every decision. {total > 0 && `${done} of ${total} done.`}
             </p>
             <div className="progress">
               <span style={{ width: `${total ? (100 * done) / total : 4}%` }} />
@@ -183,7 +183,7 @@ export function Review({ game, matchLength, historyId, subtitle, engineOk = null
   const shown = view === 'played' && d.playedPosition ? d.playedPosition : view === 'best' && d.bestPosition ? d.bestPosition : d.position
   const isMove = d.kind === 'move'
   // the notes call player 1 "gnubg"; in a game against a friend, use their name
-  const notes = explain(d).map((n) => (d.player === 1 ? n.replace(/^gnubg would/, `${NAMES[1]} would`) : n))
+  const notes = explain(d).map((n) => (d.player === 1 ? n.replace(/\bMonty would\b/, `${NAMES[1]} would`) : n))
   const prevBad = findBad(-1)
   const nextBad = findBad(1)
   const canCompare = isMove && d.label !== 'forced'
