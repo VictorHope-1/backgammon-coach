@@ -191,7 +191,7 @@ export function PuzzleSolve({ puzzle, rated, all }: { puzzle: Puzzle; rated: boo
               {isMove && (
                 <>
                   <div className="statusHint" style={{ marginTop: 0 }}>
-                    Tap a highlighted checker, then a green marker to move it. Use the whole roll, then check your move.
+                    Tap a highlighted checker, then tap where you want it to go. Play the whole roll, then check your move.
                   </div>
                   {input.partial.length > 0 && <div className="moveText">{stepsToText(input.partial)}</div>}
                   <div className="btnRow">
@@ -283,9 +283,9 @@ function Answer({ puzzle, result, onNext, onRetry, rated, noMore }: { puzzle: Pu
           <Icon name={result.ok ? 'check' : 'x'} size={22} />
         </span>
         <div>
-          <div className="resultTitle">{result.revealed ? 'Solution' : result.ok ? 'Correct!' : 'Not the best'}</div>
+          <div className="resultTitle">{result.revealed ? 'Solution' : result.ok ? 'Correct' : 'Not quite'}</div>
           <div className="resultSub">
-            {result.ok ? `${best} is gnubg's choice.` : result.revealed ? `gnubg's answer: ${best}.` : `You chose ${result.answer}. Best is ${best}.`}
+            {result.ok ? `${best} is what gnubg plays.` : result.revealed ? `gnubg plays ${best}.` : `You went for ${result.answer}. The best is ${best}.`}
           </div>
         </div>
         {!result.practice && (
@@ -300,11 +300,11 @@ function Answer({ puzzle, result, onNext, onRetry, rated, noMore }: { puzzle: Pu
         <div className="verdictLoss">
           {yourLoss !== null ? (
             <>
-              Your move loses <strong>{yourLoss.toFixed(3)}</strong> equity against the best.
+              Your move gives up <strong>{yourLoss.toFixed(3)}</strong> equity compared with the best.
             </>
           ) : (
             <>
-              Your move isn't in gnubg's top {puzzle.moves.length}: it loses more than <strong>{lastLoss.toFixed(3)}</strong> equity.
+              Your move isn't in gnubg's top {puzzle.moves.length}, so it gives up more than <strong>{lastLoss.toFixed(3)}</strong> equity.
             </>
           )}
         </div>
@@ -364,7 +364,8 @@ function Answer({ puzzle, result, onNext, onRetry, rated, noMore }: { puzzle: Pu
         ))}
       </div>
 
-      {noMore && <div className="practiceNote">You've tried every puzzle in this set. Pick another theme on the puzzles page.</div>}
+      {noMore && <div className="practiceNote">You've done every puzzle in this set. Pick another theme on the puzzles page.
+</div>}
       <div className="btnRow">
         <button className="btn primary lg" onClick={onNext} disabled={noMore}>
           {rated ? 'Next puzzle' : 'Back to library'} <Icon name="next" />

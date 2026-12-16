@@ -34,8 +34,8 @@ const BASE_SAVE_KEY = 'bg-coach-match'
 const HUMAN = 0 as const
 const NO_MOVE_PAUSE_MS = 1500
 const ENGINE_DOWN = import.meta.env.DEV
-  ? "The analysis engine isn't reachable, so gnubg can't play or review games. Start the engine, then reload this page."
-  : "The analysis engine isn't reachable right now, so gnubg can't play or review games. Try again in a minute."
+  ? "Can't reach gnubg, so you can't play or review games. Start the engine and reload the page."
+  : "Can't reach gnubg right now, so you can't play or review games. Give it a minute and try again."
 
 function load(saveKey: string): MatchState | null {
   try {
@@ -75,8 +75,8 @@ export default function App({ user }: AppProps) {
       if (cur && cur.game.phase !== 'matchOver') {
         const ok = await ask({
           title: 'Start the practice game?',
-          body: 'You have a match in progress. Starting the practice game abandons it; its games stay in your history.',
-          confirmText: 'Abandon and practise',
+          body: "You're in the middle of a match. Starting the practice game ends it, but the games you've played stay in your history.",
+          confirmText: 'End match and practise',
           danger: true,
         })
         if (!ok) return
@@ -187,8 +187,8 @@ export default function App({ user }: AppProps) {
           onDelete={async (id) => {
             const ok = await ask({
               title: 'Delete this match?',
-              body: 'Its games and reviews will be removed from your history. This cannot be undone.',
-              confirmText: 'Delete match',
+              body: "Its games and reviews will be gone for good. You can't get them back.",
+              confirmText: 'Delete',
               danger: true,
             })
             if (!ok) return
@@ -200,7 +200,7 @@ export default function App({ user }: AppProps) {
       </>
     )
 
-  const [statusTitle, statusHint] = noMoves ? ['No legal moves', 'Your turn passes automatically…'] : statusText(match, thinking)
+  const [statusTitle, statusHint] = noMoves ? ['No legal moves', "You can't move, so your turn is skipped."] : statusText(match, thinking)
 
   const finishedGames = [...match.games, ...(g.phase === 'gameOver' || g.phase === 'matchOver' ? [g] : [])].filter(
     (x) => x.log.length > 0,
@@ -211,7 +211,7 @@ export default function App({ user }: AppProps) {
   const onAbandon = async () => {
     const ok = await ask({
       title: 'Abandon this match?',
-      body: 'The match ends now. Every game played so far, including this one, stays in your history and can still be reviewed.',
+      body: "The match ends here. You can still review the games you've played, including this one.",
       confirmText: 'Abandon match',
       danger: true,
     })
@@ -253,7 +253,7 @@ export default function App({ user }: AppProps) {
       <div className="practiceHint">
         {hint ? (
           <span>
-            <Icon name="bulb" /> gnubg would play <strong className="mono">{hint}</strong>
+            <Icon name="bulb" /> gnubg plays <strong className="mono">{hint}</strong>
           </span>
         ) : (
           <button
@@ -265,11 +265,11 @@ export default function App({ user }: AppProps) {
                 setHint(best[0]?.move ?? 'no move')
               } catch {
                 setHint(null)
-                setError("The hint couldn't load. Check the engine is online.")
+                setError("Couldn't get a hint. gnubg may be offline.")
               }
             }}
           >
-            <Icon name="bulb" /> Hint: what would gnubg play?
+            <Icon name="bulb" /> Show me gnubg's move
           </button>
         )}
       </div>
@@ -296,8 +296,8 @@ export default function App({ user }: AppProps) {
     )}
     {g.phase === 'matchOver' && match.practice && (
       <div className="practiceDone">
-        <strong>Practice game finished: course complete!</strong>
-        <span>Review the game to see gnubg's verdict on every move, or start a real match.</span>
+        <strong>That's the practice game done, and the course with it.</strong>
+        <span>Have a look at the review to see what gnubg thought of your moves, or start a proper match.</span>
         <a className="btn secondary block" href="#/learn">
           <Icon name="book" /> Back to Learn
         </a>
@@ -463,7 +463,7 @@ function PuzzlePromo() {
       <div className="eyebrow">Puzzles</div>
       <div className="dailyTitle">Find the best move</div>
       <div className="muted">
-        Thousands of positions checked by gnubg, with answers and explanations. Your puzzle rating: <strong>{progress.rating}</strong>.
+        Positions taken from gnubg games. Pick your move, then see gnubg's answer and the reason for it. Your puzzle rating is <strong>{progress.rating}</strong>.
       </div>
       <a className="btn primary block" href="#/puzzles">
         <Icon name="puzzle" /> Solve puzzles
@@ -523,7 +523,7 @@ function PlayerCard({
 
 function statusText(m: MatchState, thinking: boolean): [string, string] {
   const g = m.game
-  if (g.phase === 'matchOver' && m.abandoned) return ['Match abandoned', 'You can still review every game played.']
+  if (g.phase === 'matchOver' && m.abandoned) return ['Match abandoned', 'You can still review the games.']
   if (g.phase === 'matchOver') return m.winner === HUMAN ? ['You won the match!', `Final score ${m.score[0]}–${m.score[1]}.`] : ['gnubg won the match', `Final score ${m.score[0]}–${m.score[1]}.`]
   if (g.phase === 'gameOver' && g.result) {
     const who = g.result.winner === HUMAN ? 'You win' : 'gnubg wins'
@@ -531,11 +531,11 @@ function statusText(m: MatchState, thinking: boolean): [string, string] {
     return [`${who} ${g.result.points} point${g.result.points > 1 ? 's' : ''}`, how]
   }
   if (g.phase === 'opening') return [`Game ${g.number}`, 'Roll one die each to see who starts.']
-  if (thinking) return g.phase === 'doubled' ? ['gnubg is considering your double…', ''] : ['gnubg is thinking…', '']
-  if (g.phase === 'doubled') return g.turn === BOT ? [`gnubg doubles to ${g.cube.value * 2}`, 'Take and play on for double stakes, or pass and concede the game.'] : ['', '']
+  if (thinking) return g.phase === 'doubled' ? ['gnubg is thinking about your double…', ''] : ['gnubg is thinking…', '']
+  if (g.phase === 'doubled') return g.turn === BOT ? [`gnubg doubles to ${g.cube.value * 2}`, `Take and play on for ${g.cube.value * 2}, or pass and lose ${g.cube.value} point${g.cube.value > 1 ? 's' : ''} now.`] : ['', '']
   if (g.turn === HUMAN) {
-    if (g.phase === 'preRoll') return ['Your turn', canDouble(m) ? 'Roll the dice, or offer a double first.' : 'Roll the dice.']
-    if (g.phase === 'moving') return ['Make your move', 'Click a highlighted checker, then a green marker to move it.']
+    if (g.phase === 'preRoll') return ['Your turn', canDouble(m) ? 'Roll, or double first if you like.' : 'Roll the dice.']
+    if (g.phase === 'moving') return ['Make your move', 'Tap a highlighted checker, then tap where you want it to go.']
   }
   return ['', '']
 }
@@ -599,10 +599,10 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
           <InstallHint />
           <section className="card hero">
             <div className="eyebrow">New match</div>
-            <h1>Play GNU Backgammon. Learn from every move.</h1>
+            <h1>Play a match against gnubg</h1>
             <p>
-              Play a match against one of the strongest backgammon engines, then get every checker play and cube decision
-              graded, with plain-English explanations of what you missed.
+              When you're done, gnubg goes back over your checker plays and cube decisions and shows you where you went
+              wrong and what it would have done instead.
             </p>
             <div className="eyebrow pickerLabel">Match length</div>
             <div className="lengthPicker" role="radiogroup" aria-label="Match length">
@@ -643,7 +643,7 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
               <button className="btn primary lg" onClick={() => onStart(length, level)} disabled={engineOk === false}>
                 <Icon name="play" /> Start {length}-point match · {levelInfo(level).name}
               </button>
-              <span className="muted">Doubling cube and Crawford rule included.</span>
+              <span className="muted">Played with the doubling cube and the Crawford rule.</span>
             </div>
           </section>
 
@@ -668,7 +668,7 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
             <div className="card stat">
               <div className="eyebrow">Reviewed</div>
               <div className="value">{allReviews.length}</div>
-              <div className="sub">games analysed</div>
+              <div className="sub">games reviewed</div>
             </div>
           </section>
 
@@ -680,7 +680,7 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
             {history.length === 0 ? (
               <div className="empty">
                 <strong>No matches yet</strong>
-                Finished and abandoned games appear here, ready to review.
+                Your games will show up here once you've played some, so you can go back and review them.
               </div>
             ) : (
               <div className="historyList">
@@ -735,27 +735,28 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
         <aside className="hubSide">
         <PuzzlePromo />
         <section className="card howItWorks">
-          <div className="eyebrow">How coaching works</div>
+          <div className="eyebrow">How it works</div>
           <ol>
             <li>
               <span className="stepNum">1</span>
               <div>
                 <strong>Play a match</strong>
-                <span>Pick Easy to Expert; Expert is gnubg at full strength. Doubling cube included.</span>
+                <span>Pick a level from Easy to Expert. Expert is gnubg at full strength.</span>
               </div>
             </li>
             <li>
               <span className="stepNum">2</span>
               <div>
                 <strong>Review each game</strong>
-                <span>Every checker play and cube decision is analysed at 2-ply.</span>
+                <span>gnubg checks each of your checker plays and cube decisions at 2-ply.</span>
               </div>
             </li>
             <li>
               <span className="stepNum">3</span>
               <div>
-                <strong>Learn from the mistakes</strong>
-                <span>Step through your errors, compare with the best move and read why.</span>
+                <strong>Go through your mistakes</strong>
+                <span>See the move gnubg prefers and a short note on why it's better.</span>
+
               </div>
             </li>
           </ol>

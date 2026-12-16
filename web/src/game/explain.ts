@@ -56,6 +56,9 @@ export function primeLength(pos: Position, p: Player): number {
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+/** "From here you'd win" / "From here gnubg would win" */
+const fromHere = (p: Player) => (p === 0 ? "From here you'd win" : 'From here gnubg would win')
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 function pointName(pt: number): string {
@@ -85,9 +88,9 @@ export function explainMove(d: ReviewedDecision, otherName?: string): string[] {
   const hitBest = best[opp][24] - before[opp][24]
   const hitPlayed = played[opp][24] - before[opp][24]
   if (hitBest > hitPlayed) {
-    notes.push(`${subject()} hits ${hitBest === 1 ? 'a checker, sending it back' : `${plural(hitBest, 'checker')}, sending them back`}${hitPlayed > 0 ? ` (${yours} only hit ${hitPlayed})` : ''}.`)
+    notes.push(`${subject()} hits ${hitBest === 1 ? 'a checker' : plural(hitBest, 'checker')}${hitPlayed > 0 ? `, where ${yours} only hit ${hitPlayed}` : ''}.`)
   } else if (hitPlayed > hitBest) {
-    notes.push(`Hitting wasn't worth the risk here: the best move doesn't hit${hitBest > 0 ? ' as many' : ''}.`)
+    notes.push(`Hitting wasn't worth the risk here. The best move doesn't hit${hitBest > 0 ? ' as many' : ''}.`)
   }
 
   // new points made
@@ -100,7 +103,7 @@ export function explainMove(d: ReviewedDecision, otherName?: string): string[] {
   // priming
   const primeBest = primeLength(best, p)
   const primePlayed = primeLength(played, p)
-  if (primeBest >= 4 && primeBest > primePlayed) notes.push(`It builds a ${primeBest}-point prime to trap the opponent's checkers.`)
+  if (primeBest >= 4 && primeBest > primePlayed) notes.push(`It builds a ${primeBest}-point prime, which their back checkers will struggle to get past.`)
 
   // safety
   const shotsBest = shotsAgainst(best, p)
@@ -108,17 +111,17 @@ export function explainMove(d: ReviewedDecision, otherName?: string): string[] {
   if (shotsPlayed - shotsBest >= 4) {
     notes.push(
       shotsBest === 0
-        ? `${subject()} leaves no shots, while ${yours} can be hit with ${shotsPlayed} of 36 rolls.`
-        : `${subject()} can be hit with ${shotsBest} of 36 rolls, against ${shotsPlayed} for ${yours}.`,
+        ? `${subject()} leaves no shots. ${cap(yours)} gets hit with ${shotsPlayed} of 36 rolls.`
+        : `${subject()} gets hit with ${shotsBest} of 36 rolls. ${cap(yours)} gets hit with ${shotsPlayed}.`,
     )
   } else if (shotsBest - shotsPlayed >= 8 && notes.length === 0) {
-    notes.push(`${subject()} takes more risk (${shotsBest} of 36 rolls hit, against ${shotsPlayed}), but the gain is worth it.`)
+    notes.push(`${subject()} is riskier (${shotsBest} of 36 rolls hit it, against ${shotsPlayed}), but it's worth it.`)
   }
 
   // bearing off
   const offBest = borneOff(best[p]) - borneOff(before[p])
   const offPlayed = borneOff(played[p]) - borneOff(before[p])
-  if (offBest > offPlayed) notes.push(`${subject()} bears off ${plural(offBest, 'checker')} rather than ${offPlayed}.`)
+  if (offBest > offPlayed) notes.push(`${subject()} bears off ${plural(offBest, 'checker')} instead of ${offPlayed}.`)
 
   // gnubg's numbers
   const bp = d.bestProbs
@@ -128,13 +131,13 @@ export function explainMove(d: ReviewedDecision, otherName?: string): string[] {
     const gammonGain = bp[1] - pp[1]
     const gammonRiskCut = pp[3] - bp[3]
     if (Math.abs(winGain) >= 0.01) {
-      notes.push(`Winning chances: ${pct(bp[0])} with the best move, ${pct(pp[0])} with ${yours}.`)
+      notes.push(`The best move wins ${pct(bp[0])} of games, against ${pct(pp[0])} for ${yours}.`)
     }
-    if (gammonGain >= 0.03) notes.push(`It also wins more gammons (${pct(bp[1])} against ${pct(pp[1])}).`)
-    else if (gammonRiskCut >= 0.03) notes.push(`It also cuts the risk of losing a gammon (${pct(bp[3])} against ${pct(pp[3])}).`)
+    if (gammonGain >= 0.03) notes.push(`It wins more gammons too (${pct(bp[1])} against ${pct(pp[1])}).`)
+    else if (gammonRiskCut >= 0.03) notes.push(`It's also less likely to lose a gammon (${pct(bp[3])} against ${pct(pp[3])}).`)
   }
 
-  if (notes.length === 0) notes.push(`The difference is positional: gnubg rates the best move ${d.loss.toFixed(3)} higher in equity.`)
+  if (notes.length === 0) notes.push(`There's no one obvious reason. gnubg just rates the best move ${d.loss.toFixed(3)} higher in equity.`)
   return notes
 }
 
@@ -152,20 +155,19 @@ function cubeOdds(d: ReviewedDecision) {
 
 function explainCube(d: ReviewedDecision): string[] {
   const { win, gammon } = cubeOdds(d)
-  const who = d.player === 0 ? 'You' : 'gnubg'
-  const notes = [`${who} would win about ${pct(win)} of games from here${gammon >= 0.05 ? `, ${pct(gammon)} of them gammons` : ''}.`]
+  const notes = [`${fromHere(d.player)} about ${pct(win)} of games${gammon >= 0.05 ? `, and win a gammon ${pct(gammon)} of the time` : ''}.`]
   const verdict = (d.cubeText ?? '').toLowerCase()
   const doubledText = /double/i.test(d.played) && !/^no /i.test(d.played)
   if (verdict.includes('too good')) {
-    notes.push(`That's too good to double: the opponent would pass, and playing on wins more points through gammons.`)
+    notes.push(`That's too good to double. The other side would just pass, and playing on wins more through gammons.`)
   } else if (verdict.includes('pass') || verdict.includes('drop')) {
-    notes.push(`That's strong enough that the opponent should pass a double, so doubling now cashes the game.`)
+    notes.push(`That's a double and a pass, so doubling now cashes the game.`)
   } else if (verdict.startsWith('double') || verdict.startsWith('redouble')) {
-    notes.push(`That's strong enough to double, but not so strong that the opponent should pass.`)
+    notes.push(`That's a double, but the other side still has a take.`)
   } else if (doubledText) {
-    notes.push(`That isn't strong enough to double yet. Doubling early hands the opponent the cube cheaply.`)
+    notes.push(`That's not enough to double yet. Doubling too early hands over the cube cheaply.`)
   } else {
-    notes.push(`gnubg's verdict is "${d.cubeText}".`)
+    notes.push(`gnubg calls it "${d.cubeText}".`)
   }
   return notes
 }
@@ -174,9 +176,9 @@ function explainResponse(d: ReviewedDecision): string[] {
   const { win, gammon } = cubeOdds(d)
   // cubeProbs are from the doubler's side; the responder wins the rest
   const mine = 1 - win
-  const who = d.player === 0 ? 'You' : 'gnubg'
-  const notes = [`${who} would win about ${pct(mine)} of games here, and the doubler wins ${pct(gammon)} as gammons.`]
-  if (d.best === 'Take') notes.push(`That's enough to take: passing gives up the cube value for certain, which costs more.`)
+  const notes = [`${fromHere(d.player)} about ${pct(mine)} of games, and the doubler wins a gammon ${pct(gammon)} of the time.`]
+  if (d.best === 'Take') notes.push(`That's enough to take. Passing loses the cube value for sure, which costs more.`)
+
   else notes.push(`That's not enough to take. Passing loses less than playing on for double the stakes.`)
   return notes
 }

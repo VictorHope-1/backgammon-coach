@@ -169,8 +169,8 @@ export const THEMES: Record<string, ThemeInfo> = {
   },
   hitting: {
     name: 'Hitting',
-    blurb: 'To hit or not to hit.',
-    tip: 'A hit gains a tempo and costs the opponent pips. It is usually right unless it leaves a direct return shot into a strong board.',
+    blurb: 'Should you hit?',
+    tip: 'A hit gains a tempo and costs the opponent pips. It\'s usually right unless it leaves a direct return shot into a strong board.',
   },
   blitz: {
     name: 'Blitz',
@@ -185,7 +185,7 @@ export const THEMES: Record<string, ThemeInfo> = {
   priming: {
     name: 'Priming',
     blurb: 'Trap checkers behind a wall.',
-    tip: 'A prime of consecutive points traps checkers behind it. Six in a row is a full prime that cannot be passed.',
+    tip: 'A prime of consecutive points traps checkers behind it. Six in a row is a full prime and nothing gets past it.',
   },
   anchor: {
     name: 'Anchors',
@@ -195,7 +195,7 @@ export const THEMES: Record<string, ThemeInfo> = {
   backgame: {
     name: 'Back games',
     blurb: 'Holding two anchors deep in their board.',
-    tip: 'In a back game, timing is everything: keep your board alive while you wait for a shot.',
+    tip: "A back game comes down to timing. You need to keep your board together while you wait for a shot.",
   },
   escaping: {
     name: 'Escaping',
@@ -205,21 +205,22 @@ export const THEMES: Record<string, ThemeInfo> = {
   entering: {
     name: 'Entering from the bar',
     blurb: 'Coming in, then making the most of the rest of the roll.',
-    tip: 'You must enter from the bar first. The real question is how to use the rest of the roll.',
+    tip: "Entering from the bar comes first. What matters is what you do with the rest of the roll.",
   },
   contactbearoff: {
     name: 'Bearing off against contact',
     blurb: 'Bearing off while the opponent still holds a point.',
-    tip: 'Against an anchor, clear points from the back and avoid gaps; leaving a blot when you can play safe often costs the game.',
+    tip: 'Against an anchor, clear points from the back and avoid gaps. Leaving a blot when you could play safe often costs the game.'
+,
   },
   bearoff: {
     name: 'Bear-off',
-    blurb: 'Pure race to take checkers off.',
+    blurb: 'A straight race to get your checkers off.',
     tip: 'Bear off a checker whenever you can, and fill gaps so that fewer rolls miss next turn.',
   },
   race: {
     name: 'Racing',
-    blurb: 'No more contact: bring them home efficiently.',
+    blurb: 'No more contact. Get checkers home without wasting pips.',
     tip: 'In a race, avoid wasting pips: bring checkers into your home board with as little waste as possible, aiming for the 6-point area.',
   },
   positional: {
@@ -244,10 +245,10 @@ export const THEMES: Record<string, ThemeInfo> = {
   },
   take: { name: 'Take', blurb: 'You\'ve been doubled and should take.', tip: 'In money play you need about 25% to take (a little less thanks to owning the cube), more if you lose many gammons.' },
   pass: { name: 'Pass', blurb: 'You\'ve been doubled and should pass.', tip: 'Passing costs one point for sure. Take only when playing on at double stakes loses less than that on average.' },
-  redouble: { name: 'Redoubles', blurb: 'Cube decisions when you already own the cube.', tip: 'Owning the cube is worth something: when you already own it, you need a stronger position to give it back by redoubling.' },
+  redouble: { name: 'Redoubles', blurb: 'Cube decisions when you already own the cube.', tip: 'Owning the cube is worth something, so you need a stronger position before you give it back with a redouble.' },
   matchplay: { name: 'Match play', blurb: 'Cube decisions at a match score.', tip: 'The match score changes the take points and the value of gammons, so the same position can be a double at one score and not at another.' },
   racecube: { name: 'Race cube', blurb: 'Cube decisions in a pure race.', tip: 'A common guide in long races (pips over 100): double with an 8% lead, redouble with 9%, and take up to a 12% deficit.' },
-  contactcube: { name: 'Contact cube', blurb: 'Cube decisions with contact.', tip: 'With contact, count your threats: if the next exchange could leave the opponent with a pass, it is often time to double.' },
+  contactcube: { name: 'Contact cube', blurb: 'Cube decisions with contact.', tip: "With contact, count your threats. If the next exchange could leave them with a pass, it's often time to double." },
 }
 
 /** Theme groups shown on the puzzles home screen. */

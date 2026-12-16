@@ -16,10 +16,10 @@ export interface LevelInfo {
 }
 
 export const LEVELS: LevelInfo[] = [
-  { id: 'easy', name: 'Easy', hint: 'Beginner, makes clear mistakes', plies: 0, noise: 0.06 },
-  { id: 'medium', name: 'Medium', hint: 'Club player, some errors', plies: 0, noise: 0.04 },
-  { id: 'hard', name: 'Hard', hint: 'Strong player, rarely slips', plies: 0, noise: 0.015 },
-  { id: 'expert', name: 'Expert', hint: 'Full-strength gnubg', plies: 2, noise: 0 },
+  { id: 'easy', name: 'Easy', hint: 'Makes obvious mistakes', plies: 0, noise: 0.06 },
+  { id: 'medium', name: 'Medium', hint: 'Club player, slips up now and then', plies: 0, noise: 0.04 },
+  { id: 'hard', name: 'Hard', hint: 'Strong player, hardly ever slips', plies: 0, noise: 0.015 },
+  { id: 'expert', name: 'Expert', hint: 'gnubg at full strength', plies: 2, noise: 0 },
 ]
 
 /** Matches saved before levels existed were played at full strength. */
