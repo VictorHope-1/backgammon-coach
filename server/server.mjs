@@ -4,12 +4,14 @@
 // - Accounts: username + password; signing up needs the invite code in INVITE_CODE.
 // - Saves each player's game history and reviews in SQLite (DATA_DIR/app.db).
 // - Forwards /engine/* to the gnubg engine service for signed-in players only.
+// - Friend games: invite a friend by link or join code, then play live. The server
+//   holds the match and rolls the dice; players get updates over Server-Sent Events.
 // - Optionally starts the engine itself (ENGINE_CMD), as a separate, unmodified
 //   gnubg process, and restarts it if it stops.
 //
 // No npm dependencies: Node 22+ built-ins only (node:sqlite, node:crypto, node:http).
 import { spawn } from 'node:child_process'
-import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
+import { randomBytes, randomInt, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
 import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize, resolve } from 'node:path'
@@ -18,6 +20,10 @@ import { promisify } from 'node:util'
 import { createGzip } from 'node:zlib'
 
 const scrypt = promisify(scryptCb)
+
+// The game rules are shared with the web app. Node runs the TypeScript directly
+// (type stripping, Node 22.18+), so the server and the app can't disagree on a rule.
+const online = await import(new URL('../web/src/game/online.ts', import.meta.url).href)
 
 const PORT = Number(process.env.PORT ?? 8080)
 const DATA_DIR = process.env.DATA_DIR ?? './data'
@@ -75,6 +81,19 @@ db.exec(`
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (user_id, id)
   );
+  CREATE TABLE IF NOT EXISTS friend_games (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    host_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    guest_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    state TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    abandoned_by INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS friend_games_host ON friend_games (host_id);
+  CREATE INDEX IF NOT EXISTS friend_games_guest ON friend_games (guest_id);
 `)
 
 const q = {
@@ -109,6 +128,34 @@ const q = {
      ON CONFLICT (username) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until`,
   ),
   clearLock: db.prepare('DELETE FROM login_locks WHERE username = ?'),
+  friendGame: db.prepare(
+    `SELECT f.*, h.username AS host_name, g.username AS guest_name FROM friend_games f
+     JOIN users h ON h.id = f.host_id LEFT JOIN users g ON g.id = f.guest_id WHERE f.id = ?`,
+  ),
+  friendGameByCode: db.prepare(
+    `SELECT f.*, h.username AS host_name FROM friend_games f JOIN users h ON h.id = f.host_id WHERE f.code = ?`,
+  ),
+  friendGamesOf: db.prepare(
+    `SELECT f.*, h.username AS host_name, g.username AS guest_name FROM friend_games f
+     JOIN users h ON h.id = f.host_id LEFT JOIN users g ON g.id = f.guest_id
+     WHERE f.host_id = ? OR f.guest_id = ? ORDER BY f.updated_at DESC LIMIT 50`,
+  ),
+  addFriendGame: db.prepare(
+    'INSERT INTO friend_games (id, code, host_id, state, version, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)',
+  ),
+  joinFriendGame: db.prepare(
+    'UPDATE friend_games SET guest_id = ?, version = version + 1, updated_at = ? WHERE id = ? AND guest_id IS NULL',
+  ),
+  saveFriendGame: db.prepare(
+    'UPDATE friend_games SET state = ?, version = ?, abandoned_by = ?, updated_at = ? WHERE id = ? AND version = ?',
+  ),
+  dropFriendGame: db.prepare('DELETE FROM friend_games WHERE id = ?'),
+  // invites nobody took up after a week, and finished games after 30 days (each player
+  // keeps their own copy in their history)
+  dropOldFriendGames: db.prepare(
+    `DELETE FROM friend_games WHERE (guest_id IS NULL AND created_at < ?) OR
+       (updated_at < ? AND (abandoned_by IS NOT NULL OR json_extract(state, '$.game.phase') = 'matchOver'))`,
+  ),
   learn: db.prepare('SELECT data FROM learn_progress WHERE user_id = ?'),
   putLearn: db.prepare(
     `INSERT INTO learn_progress (user_id, data, updated_at) VALUES (?, ?, ?)
@@ -234,10 +281,28 @@ async function api(req, res, path) {
     return send(res, 200, { accounts: true, invite: INVITE_CODE !== '' })
   }
 
-  if (path === '/api/signup' && req.method === 'POST') {
-    const { username, password, invite } = await readJson(req)
+  // who sent a game invite; open to signed-out friends so the join page can say
+  const m0 = /^\/api\/friends\/invite\/([A-Za-z0-9-]{1,20})$/.exec(path)
+  if (m0 && req.method === 'GET') {
     if (tooManyFailures(ip)) return send(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' })
-    if (!INVITE_CODE || invite !== INVITE_CODE) {
+    const row = q.friendGameByCode.get(online.normaliseCode(m0[1]))
+    if (!row) {
+      noteFailure(ip)
+      return send(res, 404, { error: "That code doesn't match a game. Check it with your friend." })
+    }
+    const match = JSON.parse(row.state)
+    const me = currentUser(req)
+    const mine = !!me && (row.host_id === me.id || row.guest_id === me.id)
+    return send(res, 200, { host: row.host_name, length: match.length, open: !!openInvite(row.code), mine })
+  }
+
+  if (path === '/api/signup' && req.method === 'POST') {
+    const { username, password, invite, gameCode } = await readJson(req)
+    if (tooManyFailures(ip)) return send(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' })
+    // A friend who was sent a game invite can sign up with it instead of the invite
+    // code, while the game is still waiting for them.
+    const viaGame = !!gameCode && typeof gameCode === 'string' && !!openInvite(gameCode)
+    if (!viaGame && (!INVITE_CODE || invite !== INVITE_CODE)) {
       noteFailure(ip)
       return send(res, 403, { error: "That invite code isn't right." })
     }
@@ -311,6 +376,8 @@ async function api(req, res, path) {
     return send(res, 200, { count: users.length, users })
   }
 
+  if (path.startsWith('/api/friends/')) return friends(req, res, path, user, ip)
+
   if (path === '/api/history' && req.method === 'GET') {
     const rows = q.games.all(user.id)
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
@@ -357,6 +424,170 @@ async function api(req, res, path) {
   if (m && req.method === 'DELETE') {
     q.dropMatch.run(user.id, m[1])
     return send(res, 200, { ok: true })
+  }
+
+  return send(res, 404, { error: 'not found' })
+}
+
+// ---------- friend games ----------
+const INVITE_DAYS = 7
+const LENGTHS = new Set([1, 3, 5, 7, 9, 11])
+const MAX_OPEN_GAMES = 20
+const listeners = new Map() // game id -> Set of { res, userId }
+
+const serverDice = () => [1 + randomInt(6), 1 + randomInt(6)]
+
+function newCode() {
+  for (;;) {
+    let c = ''
+    for (let i = 0; i < online.CODE_LENGTH; i++) c += online.CODE_CHARS[randomInt(online.CODE_CHARS.length)]
+    if (!q.friendGameByCode.get(c)) return c
+  }
+}
+
+/** The game behind a join code, if it's still waiting for a friend. */
+function openInvite(code) {
+  const row = q.friendGameByCode.get(online.normaliseCode(code))
+  return row && row.guest_id === null && row.created_at > Date.now() - INVITE_DAYS * 86400_000 ? row : null
+}
+
+const seatOf = (row, userId) => (row.host_id === userId ? 0 : row.guest_id === userId ? 1 : null)
+const isOnline = (id, userId) => [...(listeners.get(id) ?? [])].some((l) => l.userId === userId)
+
+function viewOf(row, seat) {
+  return {
+    id: row.id,
+    code: row.code,
+    seat,
+    players: [row.host_name, row.guest_name ?? null],
+    online: [isOnline(row.id, row.host_id), row.guest_id !== null && isOnline(row.id, row.guest_id)],
+    version: row.version,
+    abandonedBy: row.abandoned_by ?? undefined,
+    match: JSON.parse(row.state),
+  }
+}
+
+function summaryOf(row, userId) {
+  const seat = seatOf(row, userId)
+  const m = online.matchFor(JSON.parse(row.state), seat)
+  const over = m.game.phase === 'matchOver'
+  return {
+    id: row.id,
+    code: row.code,
+    seat,
+    opponent: seat === 0 ? (row.guest_name ?? null) : row.host_name,
+    length: m.length,
+    score: m.score,
+    waiting: row.guest_id === null,
+    over,
+    abandoned: row.abandoned_by !== null,
+    yourTurn: row.guest_id !== null && !over && online.needsAction(m, 0),
+    updatedAt: row.updated_at,
+  }
+}
+
+/** Send the latest state to everyone watching a game. */
+function broadcast(id) {
+  const set = listeners.get(id)
+  if (!set) return
+  const row = q.friendGame.get(id)
+  for (const l of set) {
+    if (!row) l.res.end('event: gone\ndata: {}\n\n')
+    else l.res.write(`data: ${JSON.stringify(viewOf(row, seatOf(row, l.userId)))}\n\n`)
+  }
+}
+
+async function friends(req, res, path, user, ip) {
+  if (path === '/api/friends/games' && req.method === 'GET') {
+    return send(res, 200, q.friendGamesOf.all(user.id, user.id).map((r) => summaryOf(r, user.id)))
+  }
+
+  if (path === '/api/friends/games' && req.method === 'POST') {
+    const { length } = await readJson(req)
+    if (!LENGTHS.has(length)) return send(res, 400, { error: 'Pick a match length.' })
+    const mine = q.friendGamesOf.all(user.id, user.id).filter((r) => !summaryOf(r, user.id).over)
+    if (mine.length >= MAX_OPEN_GAMES) return send(res, 429, { error: 'You have too many games going. Finish or cancel some first.' })
+    const id = randomBytes(9).toString('base64url')
+    const now = Date.now()
+    q.addFriendGame.run(id, newCode(), user.id, JSON.stringify(online.newOnlineMatch(id, length)), now, now)
+    return send(res, 200, viewOf(q.friendGame.get(id), 0))
+  }
+
+  if (path === '/api/friends/join' && req.method === 'POST') {
+    const { code } = await readJson(req)
+    if (tooManyFailures(ip)) return send(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' })
+    const row = typeof code === 'string' ? q.friendGameByCode.get(online.normaliseCode(code)) : null
+    if (!row) {
+      noteFailure(ip)
+      return send(res, 404, { error: "That code doesn't match a game. Check it with your friend." })
+    }
+    if (row.host_id === user.id || row.guest_id === user.id) return send(res, 200, { id: row.id })
+    if (row.guest_id !== null) return send(res, 409, { error: 'Someone has already joined that game.' })
+    if (!openInvite(row.code)) return send(res, 410, { error: 'That invite has run out. Ask your friend for a new one.' })
+    const r = q.joinFriendGame.run(user.id, Date.now(), row.id)
+    if (r.changes === 0) return send(res, 409, { error: 'Someone has already joined that game.' })
+    broadcast(row.id)
+    return send(res, 200, { id: row.id })
+  }
+
+  const m = /^\/api\/friends\/games\/([A-Za-z0-9_-]{1,40})(\/events|\/actions)?$/.exec(path)
+  if (!m) return send(res, 404, { error: 'not found' })
+  const id = m[1]
+  const row = q.friendGame.get(id)
+  const seat = row ? seatOf(row, user.id) : null
+  if (!row || seat === null) return send(res, 404, { error: "That game doesn't exist any more." })
+
+  if (!m[2] && req.method === 'GET') return send(res, 200, viewOf(row, seat))
+
+  // cancel an invite nobody has taken up yet
+  if (!m[2] && req.method === 'DELETE') {
+    if (seat !== 0 || row.guest_id !== null) return send(res, 409, { error: 'Your friend has joined, so abandon the match instead.' })
+    q.dropFriendGame.run(id)
+    broadcast(id)
+    return send(res, 200, { ok: true })
+  }
+
+  // live updates: the current state now, then again after every change
+  if (m[2] === '/events' && req.method === 'GET') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-store',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    })
+    res.write('retry: 3000\n\n')
+    const l = { res, userId: user.id }
+    if (!listeners.has(id)) listeners.set(id, new Set())
+    listeners.get(id).add(l)
+    broadcast(id) // also tells the other player this one is here
+    // a comment every 20 s keeps proxies from closing a quiet connection
+    const ping = setInterval(() => res.write(': ping\n\n'), 20_000)
+    req.on('close', () => {
+      clearInterval(ping)
+      const set = listeners.get(id)
+      set?.delete(l)
+      if (set?.size === 0) listeners.delete(id)
+      else broadcast(id)
+    })
+    return
+  }
+
+  if (m[2] === '/actions' && req.method === 'POST') {
+    const { version, action } = await readJson(req)
+    if (version !== row.version) return send(res, 409, { error: 'The game moved on. Try again.', game: viewOf(row, seat) })
+    if (row.guest_id === null) return send(res, 409, { error: "Your friend hasn't joined yet." })
+    if (row.abandoned_by !== null) return send(res, 409, { error: 'This match was abandoned.' })
+    let next
+    try {
+      next = online.applyAction(JSON.parse(row.state), seat, action ?? {}, serverDice)
+    } catch (e) {
+      return send(res, 400, { error: e.message, game: viewOf(row, seat) })
+    }
+    const abandonedBy = action.type === 'abandon' ? seat : null
+    const r = q.saveFriendGame.run(JSON.stringify(next), row.version + 1, abandonedBy, Date.now(), id, row.version)
+    if (r.changes === 0) return send(res, 409, { error: 'The game moved on. Try again.', game: viewOf(q.friendGame.get(id), seat) })
+    broadcast(id)
+    return send(res, 200, viewOf(q.friendGame.get(id), seat))
   }
 
   return send(res, 404, { error: 'not found' })
@@ -446,6 +677,9 @@ function startEngine() {
 }
 
 if (!INVITE_CODE) console.warn('INVITE_CODE is not set: nobody can sign up.')
-setInterval(() => q.dropExpired.run(Date.now()), 3600_000).unref()
+setInterval(() => {
+  q.dropExpired.run(Date.now())
+  q.dropOldFriendGames.run(Date.now() - INVITE_DAYS * 86400_000, Date.now() - 30 * 86400_000)
+}, 3600_000).unref()
 startEngine()
 server.listen(PORT, () => console.log(`Backgammon Coach server on :${PORT}`))

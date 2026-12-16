@@ -43,7 +43,9 @@ async function post(path: string, body: unknown): Promise<string> {
 }
 
 export const signIn = (username: string, password: string) => post('/api/login', { username, password })
-export const signUp = (username: string, password: string, invite: string) => post('/api/signup', { username, password, invite })
+/** `gameCode`: a friend's game invite, which lets you sign up without the invite code. */
+export const signUp = (username: string, password: string, invite: string, gameCode?: string) =>
+  post('/api/signup', { username, password, invite, gameCode })
 export async function signOut() {
   localStorage.removeItem(LAST_USER)
   await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' })

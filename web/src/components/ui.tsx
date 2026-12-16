@@ -55,7 +55,7 @@ function MainNav() {
   const section =
     route.page === 'admin'
       ? 'admin'
-      : route.page === 'play'
+      : route.page === 'play' || route.page === 'friend' || route.page === 'join'
         ? 'play'
         : route.page === 'learn' || route.page === 'lesson'
           ? 'learn'

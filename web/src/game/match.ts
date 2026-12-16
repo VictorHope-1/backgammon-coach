@@ -1,6 +1,6 @@
 // Match and game flow: opening roll, doubling cube, Crawford rule, scoring.
 import type { BotLevel } from '../levels'
-import { initialPosition, legalPlays, other, winKind, type Play, type Player, type Position } from './rules'
+import { initialPosition, legalPlays, other, winKind, type Play, type Player, type Position } from './rules.ts'
 
 export type Dice = [number, number]
 export type CubeOwner = -1 | 0 | 1 // -1 = centred
@@ -61,6 +61,8 @@ export interface MatchState {
   practice?: boolean
   /** Bot strength; missing on matches saved before levels existed (= expert). */
   level?: BotLevel
+  /** Username of the friend this match is against; missing for matches against gnubg. */
+  opponent?: string
 }
 
 const rollDie = () => 1 + Math.floor(Math.random() * 6)

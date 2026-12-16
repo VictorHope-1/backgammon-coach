@@ -1,10 +1,24 @@
 // Sign-in and invite-code sign-up for the hosted app.
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { signIn, signUp } from '../account'
+import { inviteInfo, type InviteInfo } from '../friends/api'
 import { Alert, Logo } from './ui'
 
-export function SignIn({ invite, onSignedIn }: { invite: boolean; onSignedIn: (username: string) => void }) {
-  const [mode, setMode] = useState<'in' | 'up'>('in')
+interface Props {
+  invite: boolean
+  /** Set when a friend opened a game invite link (#/join/<code>). */
+  gameCode?: string
+  onSignedIn: (username: string) => void
+}
+
+export function SignIn({ invite, gameCode, onSignedIn }: Props) {
+  const [mode, setMode] = useState<'in' | 'up'>(gameCode ? 'up' : 'in')
+  // A friend's open game invite stands in for the invite code.
+  const [game, setGame] = useState<InviteInfo | null>(null)
+  useEffect(() => {
+    if (gameCode) inviteInfo(gameCode).then(setGame).catch(() => {})
+  }, [gameCode])
+  const viaGame = !!game?.open
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
@@ -16,7 +30,7 @@ export function SignIn({ invite, onSignedIn }: { invite: boolean; onSignedIn: (u
     setBusy(true)
     setError(null)
     try {
-      const u = mode === 'in' ? await signIn(username, password) : await signUp(username, password, code)
+      const u = mode === 'in' ? await signIn(username, password) : await signUp(username, password, code, viaGame ? gameCode : undefined)
       onSignedIn(u)
     } catch (err) {
       setError((err as Error).message)
@@ -35,6 +49,13 @@ export function SignIn({ invite, onSignedIn }: { invite: boolean; onSignedIn: (u
             <div className="authSub">Play GNU Backgammon and get a review of every game.</div>
           </div>
         </div>
+        {game && (
+          <div className="authInvite">
+            {game.open
+              ? `${game.host} has invited you to a game. ${mode === 'up' ? "Make an account to play. You don't need an invite code." : 'Sign in to play.'}`
+              : `${game.host}'s invite has been used or has run out. Ask them for a new one.`}
+          </div>
+        )}
         <h1 className="authHeading">{mode === 'in' ? 'Sign in' : 'Create your account'}</h1>
         <label className="field">
           <span>Username</span>
@@ -57,7 +78,7 @@ export function SignIn({ invite, onSignedIn }: { invite: boolean; onSignedIn: (u
           />
           {mode === 'up' && <small>Pick 4 numbers you'll remember. After 5 wrong tries the account locks for a while.</small>}
         </label>
-        {mode === 'up' && (
+        {mode === 'up' && !viaGame && (
           <label className="field">
             <span>Invite code</span>
             <input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" required />
@@ -67,9 +88,9 @@ export function SignIn({ invite, onSignedIn }: { invite: boolean; onSignedIn: (u
         <button type="submit" className="btn primary lg block" disabled={busy}>
           {busy ? 'Please wait…' : mode === 'in' ? 'Sign in' : 'Create account'}
         </button>
-        {invite && (
+        {(invite || viaGame) && (
           <p className="authSwitch">
-            {mode === 'in' ? 'Have an invite code?' : 'Already have an account?'}{' '}
+            {mode === 'in' ? (viaGame ? 'New here?' : 'Have an invite code?') : 'Already have an account?'}{' '}
             <button type="button" className="linkBtn" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setError(null) }}>
               {mode === 'in' ? 'Create an account' : 'Sign in'}
             </button>

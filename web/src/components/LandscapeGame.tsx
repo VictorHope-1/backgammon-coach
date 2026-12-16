@@ -34,6 +34,9 @@ interface Props {
   alerts: ReactNode
   onAbandon?: () => void
   dialog: ReactNode
+  /** Opponent's name and what to show under the match length, for games against a friend. */
+  opponent?: string
+  detail?: string
 }
 
 export function LandscapeGame(p: Props) {
@@ -63,7 +66,7 @@ export function LandscapeGame(p: Props) {
     <div className={`immPlayer${turn(pl) ? ' active' : ''}`}>
       <span className={`avatar p${pl}`} />
       <span className="immName">
-        {pl === 0 ? 'You' : 'gnubg'}
+        {pl === 0 ? 'You' : (p.opponent ?? 'gnubg')}
         {pl === 1 && turn(1) && p.thinking && (
           <span className="thinking" aria-label="thinking">
             <i />
@@ -93,7 +96,7 @@ export function LandscapeGame(p: Props) {
             <div>
               <strong>{p.match.practice ? 'Practice game' : `${p.match.length}-point match`}</strong>
               <small>
-                {!p.match.practice && `Game ${g.number} · ${levelInfo(p.match.level).name} bot`}
+                {!p.match.practice && (p.detail ?? `Game ${g.number} · ${levelInfo(p.match.level).name} bot`)}
                 {g.crawford && ' · Crawford'}
                 {g.cube.value > 1 && ` · cube ${g.cube.value}`}
               </small>
