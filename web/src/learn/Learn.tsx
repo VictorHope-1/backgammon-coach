@@ -36,7 +36,7 @@ function LearnTree() {
           <div className="eyebrow">Learn backgammon</div>
           <h1>From the rules to your first game</h1>
           <p>
-            {LESSONS.length - 1} short lessons where you try the moves yourself, then a practice game against gnubg. It takes
+            {LESSONS.length - 1} short lessons where you try the moves yourself, then a practice game against Monty. It takes
             about 15 minutes. If you already know the rules, skip to whichever lesson you like.
           </p>
           <div className="learnBar" aria-label={`${done} of ${LESSONS.length} done`}>
@@ -73,7 +73,7 @@ function LearnTree() {
                 <span className="treeText">
                   <span className="treeTitle">{l.title}</span>
                   <span className="treeBlurb">{l.blurb}</span>
-                  <span className="treeMeta">{l.practice ? 'Game vs gnubg' : `${l.steps.length} steps`}</span>
+                  <span className="treeMeta">{l.practice ? 'Game vs Monty' : `${l.steps.length} steps`}</span>
                 </span>
                 <Icon name="next" />
               </>
@@ -292,8 +292,8 @@ export function Welcome() {
         <div className="welcomeIcon">
           <Icon name="book" size={28} />
         </div>
-        <h2 id="welcomeTitle">Welcome to Backgammon Coach</h2>
-        <p>If you're new to backgammon, there's a short course that covers the rules and a few good opening moves. It ends with a practice game against gnubg where you can ask for hints.</p>
+        <h2 id="welcomeTitle">Welcome to Gammonly</h2>
+        <p>If you're new to backgammon, there's a short course that covers the rules and a few good opening moves. It ends with a practice game against Monty where you can ask for hints.</p>
         <div className="welcomeActions">
           <button
             className="btn primary lg block"

@@ -19,7 +19,7 @@ export const LEVELS: LevelInfo[] = [
   { id: 'easy', name: 'Easy', hint: 'Makes obvious mistakes', plies: 0, noise: 0.06 },
   { id: 'medium', name: 'Medium', hint: 'Club player, slips up now and then', plies: 0, noise: 0.04 },
   { id: 'hard', name: 'Hard', hint: 'Strong player, hardly ever slips', plies: 0, noise: 0.015 },
-  { id: 'expert', name: 'Expert', hint: 'gnubg at full strength', plies: 2, noise: 0 },
+  { id: 'expert', name: 'Expert', hint: 'Monty at full strength', plies: 2, noise: 0 },
 ]
 
 /** Matches saved before levels existed were played at full strength. */

@@ -36,8 +36,8 @@ const BASE_SAVE_KEY = 'bg-coach-match'
 const HUMAN = 0 as const
 const NO_MOVE_PAUSE_MS = 1500
 const ENGINE_DOWN = import.meta.env.DEV
-  ? "Can't reach gnubg, so you can't play or review games. Start the engine and reload the page."
-  : "Can't reach gnubg right now, so you can't play or review games. Give it a minute and try again."
+  ? "Monty isn't answering, so you can't play or review games. Start the engine and reload the page."
+  : "Monty isn't answering right now, so you can't play or review games. Give it a minute and try again."
 
 function load(saveKey: string): MatchState | null {
   try {
@@ -262,7 +262,7 @@ export default function App({ user }: AppProps) {
       <div className="practiceHint">
         {hint ? (
           <span>
-            <Icon name="bulb" /> gnubg plays <strong className="mono">{hint}</strong>
+            <Icon name="bulb" /> Monty plays <strong className="mono">{hint}</strong>
           </span>
         ) : (
           <button
@@ -274,11 +274,11 @@ export default function App({ user }: AppProps) {
                 setHint(best[0]?.move ?? 'no move')
               } catch {
                 setHint(null)
-                setError("Couldn't get a hint. gnubg may be offline.")
+                setError("Couldn't get a hint. Monty may be offline.")
               }
             }}
           >
-            <Icon name="bulb" /> Show me gnubg's move
+            <Icon name="bulb" /> Show me Monty's move
           </button>
         )}
       </div>
@@ -306,7 +306,7 @@ export default function App({ user }: AppProps) {
     {g.phase === 'matchOver' && match.practice && (
       <div className="practiceDone">
         <strong>That's the practice game done, and the course with it.</strong>
-        <span>Have a look at the review to see what gnubg thought of your moves, or start a proper match.</span>
+        <span>Have a look at the review to see what Monty thought of your moves, or start a proper match.</span>
         <a className="btn secondary block" href="#/learn">
           <Icon name="book" /> Back to Learn
         </a>
@@ -409,7 +409,7 @@ export default function App({ user }: AppProps) {
         <aside className="sidebar">
           <PlayerCard
             player={1}
-            name="gnubg"
+            name="Monty"
             meta={`${pipCount(shownPos[1])} pips`}
             score={match.score[1]}
             active={live && g.turn === BOT}
@@ -449,7 +449,7 @@ export default function App({ user }: AppProps) {
               <strong>{match.length}-point match</strong> · first to {match.length}
               {!match.practice && <> · {levelInfo(match.level).name} bot</>}
             </span>
-            <span>Cube {g.cube.value === 1 ? 'centred' : `${g.cube.value} · ${g.cube.owner === HUMAN ? 'yours' : 'gnubg'}`}</span>
+            <span>Cube {g.cube.value === 1 ? 'centred' : `${g.cube.value} · ${g.cube.owner === HUMAN ? 'yours' : 'Monty'}`}</span>
           </div>
 
           {g.phase !== 'matchOver' && (
@@ -473,7 +473,7 @@ function PuzzlePromo() {
       <div className="eyebrow">Puzzles</div>
       <div className="dailyTitle">Find the best move</div>
       <div className="muted">
-        Positions taken from gnubg games. Pick your move, then see gnubg's answer and the reason for it. Your puzzle rating is <strong>{progress.rating}</strong>.
+        Positions from games Monty played against itself. Pick your move, then see Monty's answer and why. Your puzzle rating is <strong>{progress.rating}</strong>.
       </div>
       <a className="btn primary block" href="#/puzzles">
         <Icon name="puzzle" /> Solve puzzles
@@ -534,15 +534,15 @@ function PlayerCard({
 function statusText(m: MatchState, thinking: boolean): [string, string] {
   const g = m.game
   if (g.phase === 'matchOver' && m.abandoned) return ['Match abandoned', 'You can still review the games.']
-  if (g.phase === 'matchOver') return m.winner === HUMAN ? ['You won the match!', `Final score ${m.score[0]}–${m.score[1]}.`] : ['gnubg won the match', `Final score ${m.score[0]}–${m.score[1]}.`]
+  if (g.phase === 'matchOver') return m.winner === HUMAN ? ['You won the match!', `Final score ${m.score[0]}–${m.score[1]}.`] : ['Monty won the match', `Final score ${m.score[0]}–${m.score[1]}.`]
   if (g.phase === 'gameOver' && g.result) {
-    const who = g.result.winner === HUMAN ? 'You win' : 'gnubg wins'
+    const who = g.result.winner === HUMAN ? 'You win' : 'Monty wins'
     const how = g.result.dropped ? 'Double passed.' : g.result.kind === 3 ? 'Backgammon.' : g.result.kind === 2 ? 'Gammon.' : ''
     return [`${who} ${g.result.points} point${g.result.points > 1 ? 's' : ''}`, how]
   }
   if (g.phase === 'opening') return [`Game ${g.number}`, 'Roll one die each to see who starts.']
-  if (thinking) return g.phase === 'doubled' ? ['gnubg is thinking about your double…', ''] : ['gnubg is thinking…', '']
-  if (g.phase === 'doubled') return g.turn === BOT ? [`gnubg doubles to ${g.cube.value * 2}`, `Take and play on for ${g.cube.value * 2}, or pass and lose ${g.cube.value} point${g.cube.value > 1 ? 's' : ''} now.`] : ['', '']
+  if (thinking) return g.phase === 'doubled' ? ['Monty is thinking about your double…', ''] : ['Monty is thinking…', '']
+  if (g.phase === 'doubled') return g.turn === BOT ? [`Monty doubles to ${g.cube.value * 2}`, `Take and play on for ${g.cube.value * 2}, or pass and lose ${g.cube.value} point${g.cube.value > 1 ? 's' : ''} now.`] : ['', '']
   if (g.turn === HUMAN) {
     if (g.phase === 'preRoll') return ['Your turn', canDouble(m) ? 'Roll, or double first if you like.' : 'Roll the dice.']
     if (g.phase === 'moving') return ['Make your move', 'Tap a highlighted checker, then tap where you want it to go.']
@@ -565,7 +565,7 @@ function matchOutcome(h: HistoryMatch): { text: string; tone: 'won' | 'lost' | '
 function gameResult(g: HistoryMatch['games'][number]): string {
   const r = g.game.result
   if (!r) return g.abandoned ? 'Abandoned' : 'Unfinished'
-  const who = r.winner === HUMAN ? 'You won' : `${g.opponent ?? 'gnubg'} won`
+  const who = r.winner === HUMAN ? 'You won' : `${g.opponent ?? 'Monty'} won`
   const how = r.dropped ? ', double passed' : r.kind === 3 ? ', backgammon' : r.kind === 2 ? ', gammon' : ''
   return `${who} ${r.points} pt${r.points > 1 ? 's' : ''}${how}`
 }
@@ -610,9 +610,9 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
           <InstallHint />
           <section className="card hero">
             <div className="eyebrow">New match</div>
-            <h1>Play a match against gnubg</h1>
+            <h1>Play a match against Monty</h1>
             <p>
-              When you're done, gnubg goes back over your checker plays and cube decisions and shows you where you went
+              When you're done, Monty goes back over your checker plays and cube decisions and shows you where you went
               wrong and what it would have done instead.
             </p>
             <div className="eyebrow pickerLabel">Match length</div>
@@ -754,21 +754,21 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
               <span className="stepNum">1</span>
               <div>
                 <strong>Play a match</strong>
-                <span>Pick a level from Easy to Expert. Expert is gnubg at full strength.</span>
+                <span>Pick a level from Easy to Expert. Expert is Monty at full strength.</span>
               </div>
             </li>
             <li>
               <span className="stepNum">2</span>
               <div>
                 <strong>Review each game</strong>
-                <span>gnubg checks each of your checker plays and cube decisions at 2-ply.</span>
+                <span>Monty checks each of your checker plays and cube decisions at 2-ply.</span>
               </div>
             </li>
             <li>
               <span className="stepNum">3</span>
               <div>
                 <strong>Go through your mistakes</strong>
-                <span>See the move gnubg prefers and a short note on why it's better.</span>
+                <span>See the move Monty prefers and a short note on why it's better.</span>
 
               </div>
             </li>
@@ -782,6 +782,9 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
             <span className="badge mistake">Mistake</span>
             <span className="badge blunder">Blunder</span>
           </div>
+          <p className="engineCredit">
+            Monty's moves and reviews come from <a href="https://www.gnu.org/software/gnubg/" target="_blank" rel="noreferrer">GNU Backgammon</a>, which is free software.
+          </p>
         </section>
         </aside>
       </main>

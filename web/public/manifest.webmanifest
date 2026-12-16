@@ -1,7 +1,7 @@
 {
-  "name": "Backgammon Coach",
-  "short_name": "Backgammon",
-  "description": "Play GNU Backgammon, review your games and solve puzzles.",
+  "name": "Gammonly",
+  "short_name": "Gammonly",
+  "description": "Play backgammon, go back over your games and solve puzzles.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

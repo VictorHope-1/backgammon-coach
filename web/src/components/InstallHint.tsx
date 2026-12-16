@@ -41,7 +41,7 @@ export function InstallHint() {
     <div className="card installHint">
       <img src="/icon-192.png" alt="" width={40} height={40} />
       <div className="installText">
-        <strong>Put Backgammon Coach on your home screen</strong>
+        <strong>Put Gammonly on your home screen</strong>
         {prompt ? (
           <span>It opens full screen like an app, and puzzles work offline.</span>
         ) : (

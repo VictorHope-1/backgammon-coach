@@ -58,7 +58,7 @@ export function primeLength(pos: Position, p: Player): number {
 const pct = (x: number) => `${Math.round(x * 100)}%`
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 /** "From here you'd win" / "From here gnubg would win" */
-const fromHere = (p: Player) => (p === 0 ? "From here you'd win" : 'From here gnubg would win')
+const fromHere = (p: Player) => (p === 0 ? "From here you'd win" : 'From here Monty would win')
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 function pointName(pt: number): string {
@@ -137,7 +137,7 @@ export function explainMove(d: ReviewedDecision, otherName?: string): string[] {
     else if (gammonRiskCut >= 0.03) notes.push(`It's also less likely to lose a gammon (${pct(bp[3])} against ${pct(pp[3])}).`)
   }
 
-  if (notes.length === 0) notes.push(`There's no one obvious reason. gnubg just rates the best move ${d.loss.toFixed(3)} higher in equity.`)
+  if (notes.length === 0) notes.push(`There's no one obvious reason. Monty just rates the best move ${d.loss.toFixed(3)} higher in equity.`)
   return notes
 }
 
@@ -167,7 +167,7 @@ function explainCube(d: ReviewedDecision): string[] {
   } else if (doubledText) {
     notes.push(`That's not enough to double yet. Doubling too early hands over the cube cheaply.`)
   } else {
-    notes.push(`gnubg calls it "${d.cubeText}".`)
+    notes.push(`Monty calls it "${d.cubeText}".`)
   }
   return notes
 }

@@ -80,7 +80,7 @@ export default function FriendGame({ id }: { id: string }) {
   const yourTurn = !!match && !waiting && !view?.abandonedBy && g?.phase !== 'matchOver' && needsAction(match, 0)
   useEffect(() => {
     const before = document.title
-    document.title = yourTurn ? `Your move · ${opponentName}` : `${opponentName} · Backgammon Coach`
+    document.title = yourTurn ? `Your move · ${opponentName}` : `${opponentName} · Gammonly`
     return () => {
       document.title = before
     }

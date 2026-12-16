@@ -66,7 +66,7 @@ export function LandscapeGame(p: Props) {
     <div className={`immPlayer${turn(pl) ? ' active' : ''}`}>
       <span className={`avatar p${pl}`} />
       <span className="immName">
-        {pl === 0 ? 'You' : (p.opponent ?? 'gnubg')}
+        {pl === 0 ? 'You' : (p.opponent ?? 'Monty')}
         {pl === 1 && turn(1) && p.thinking && (
           <span className="thinking" aria-label="thinking">
             <i />

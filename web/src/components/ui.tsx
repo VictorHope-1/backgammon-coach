@@ -33,9 +33,9 @@ export function AppBar({ engineOk, crumbs, actions }: { engineOk?: boolean | nul
   return (
     <header className="appbar">
       <div className="appbarLeft">
-        <a href="#/" className="brandLink" aria-label="Backgammon Coach home">
+        <a href="#/" className="brandLink" aria-label="Gammonly home">
           <Logo />
-          <span className="brand">Backgammon Coach</span>
+          <span className="brand">Gammonly</span>
         </a>
         <MainNav />
         {crumbs && <span className="crumbs">{crumbs}</span>}

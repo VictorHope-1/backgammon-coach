@@ -333,7 +333,7 @@ export const LESSONS: Lesson[] = [
         kind: 'info',
         title: 'Match play',
         text: [
-          'Games against gnubg here are matches to 1, 3, 5 or 7 points. The Crawford rule applies: in the first game after someone gets within one point of winning, nobody may double.',
+          'Games against Monty here are matches to 1, 3, 5 or 7 points. The Crawford rule applies: in the first game after someone gets within one point of winning, nobody may double.',
         ],
       },
     ],
@@ -393,7 +393,7 @@ export const LESSONS: Lesson[] = [
   {
     id: 'practice',
     title: 'Practice game',
-    blurb: "A full game against gnubg. Ask for a hint whenever you're stuck.",
+    blurb: "A full game against Monty. Ask for a hint whenever you're stuck.",
 
     practice: true,
     steps: [],
