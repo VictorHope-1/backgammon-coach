@@ -203,6 +203,9 @@
 .count.p0 { fill: #2a2520; }
 .count.p1 { fill: #f2ede2; }
 .cubeval { font-size: 20px; font-weight: 800; fill: #1b1b1b; font-family: inherit; }
+.cube.offerable { cursor: pointer; }
+.cube.offerable rect:nth-of-type(2) { stroke: var(--accent, #34c98a); stroke-width: 3; }
+.cubeNote { font-size: 0.82rem; margin-top: 6px; }
 .die.used { opacity: 0.32; }
 .clickable { cursor: pointer; }
 .trayLabel { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; fill: rgba(240, 225, 200, 0.4); font-family: inherit; }
@@ -577,6 +580,7 @@ a.btn { text-decoration: none; }
 .immSide .moveText { font-size: 0.78rem; padding: 4px 8px; text-align: center; }
 .immActions { display: flex; flex-direction: column; gap: 6px; }
 .immActions .btnRow { flex-direction: column; gap: 6px; }
+.immActions .btnRow > .btn { flex: none; }
 .immActions .btn, .immActions .btn.lg { height: 38px; font-size: 0.85rem; padding: 0 10px; width: 100%; }
 .immActions .btn.sm { height: 30px; }
 .immActions .reviewLinks { gap: 4px; max-height: 120px; overflow-y: auto; }

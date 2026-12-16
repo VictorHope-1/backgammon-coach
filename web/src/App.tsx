@@ -14,6 +14,7 @@ import { completeLesson } from './learn/progress'
 import {
   abandonMatch,
   canDouble,
+  whyNoDouble,
   currentPlays,
   double,
   drop,
@@ -232,12 +233,18 @@ export default function App({ user }: AppProps) {
         <button className="btn primary lg" onClick={() => act((m) => roll(m))}>
           Roll dice
         </button>
-        {canDouble(match) && (
-          <button className="btn secondary lg" onClick={() => act(double)}>
-            Double to {g.cube.value * 2}
-          </button>
-        )}
+        <button
+          className="btn secondary lg"
+          onClick={() => act(double)}
+          disabled={!canDouble(match)}
+          title={whyNoDouble(match) ?? undefined}
+        >
+          Double to {g.cube.value * 2}
+        </button>
       </div>
+    )}
+    {g.phase === 'preRoll' && g.turn === HUMAN && !canDouble(match) && (
+      <div className="cubeNote muted">{whyNoDouble(match)}</div>
     )}
     {g.phase === 'doubled' && g.turn === BOT && (
       <div className="btnRow">
@@ -345,6 +352,7 @@ export default function App({ user }: AppProps) {
       usedFlags={usedFlags}
       diceOwner={g.dice ? g.turn : null}
       cube={g.cube}
+      onCube={g.phase === 'preRoll' && g.turn === HUMAN && canDouble(match) ? () => act(double) : undefined}
       sources={input.sources}
       selected={selected}
       targets={input.targets}

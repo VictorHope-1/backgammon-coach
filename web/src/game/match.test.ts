@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canDouble, currentPlays, double, drop, newMatch, nextGame, openingRoll, playMove, roll, take } from './match'
+import { canDouble, currentPlays, double, drop, newMatch, nextGame, openingRoll, playMove, roll, take, whyNoDouble } from './match'
 
 describe('match flow', () => {
   it('opening roll gives the higher die the first move', () => {
@@ -35,6 +35,24 @@ describe('match flow', () => {
     m = openingRoll(m, () => [4, 2])
     m = playMove(m, currentPlays(m)[0])
     expect(canDouble(m)).toBe(false) // no doubling in the Crawford game
+    expect(whyNoDouble(m)).toMatch(/Crawford/)
+  })
+
+  it('the human can double before rolling with a centred cube', () => {
+    let m = openingRoll(newMatch(5), () => [1, 6]) // bot opens
+    m = playMove(m, currentPlays(m)[0])
+    expect(m.game.turn).toBe(0)
+    expect(canDouble(m)).toBe(true)
+    expect(whyNoDouble(m)).toBeNull()
+    m = double(m)
+    expect(m.game.phase).toBe('doubled')
+  })
+
+  it('says why a double is not allowed', () => {
+    let m = openingRoll(newMatch(1), () => [1, 6])
+    m = playMove(m, currentPlays(m)[0])
+    expect(canDouble(m)).toBe(false)
+    expect(whyNoDouble(m)).toMatch(/1-point/)
   })
 })
 

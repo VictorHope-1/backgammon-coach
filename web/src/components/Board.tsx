@@ -27,6 +27,8 @@ interface Props {
   usedFlags: boolean[] // one per die face shown
   diceOwner: 0 | 1 | null
   cube: Cube
+  /** When set, the cube is tappable and offers a double. */
+  onCube?: () => void
   sources: Set<number> // clickable source points (human view; 25 = bar)
   selected: number | null
   targets: Set<number> // clickable destinations (0 = off)
@@ -202,7 +204,13 @@ export function Board(p: Props) {
       )}
 
       {/* cube */}
-      <g transform={`translate(${BAR_X + 30 - 22}, ${cubeY - 22})`}>
+      <g
+        transform={`translate(${BAR_X + 30 - 22}, ${cubeY - 22})`}
+        className={p.onCube ? 'cube offerable' : 'cube'}
+        onClick={p.onCube}
+        role={p.onCube ? 'button' : undefined}
+        aria-label={p.onCube ? `Double to ${p.cube.value * 2}` : undefined}
+      >
         <rect y={3} width={44} height={44} rx={8} fill="rgba(0,0,0,0.35)" />
         <rect width={44} height={44} rx={8} fill="#f7f3ea" stroke="#cfc5b1" strokeWidth={1.5} />
         <text x={22} y={29} textAnchor="middle" className="cubeval">
