@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import './App.css'
 import { BOT, botStep, botToAct } from './bot'
 import { LEVELS, levelInfo, type BotLevel } from './levels'
 import { Board } from './components/Board'
 import { InstallHint } from './components/InstallHint'
 import { AccuracyBadge, Review } from './components/Review'
-import { Alert, AppBar, Icon, useConfirm } from './components/ui'
+import { AccountContext, Alert, AppBar, Icon, useConfirm } from './components/ui'
+import { FriendsCard } from './friends/FriendsCard'
 import { accuracy, combineSummaries, performanceRating, ratingName } from './game/review'
 import { deleteMatch, historyByMatch, loadHistory, matchIdOf, recordMatch, type HistoryMatch } from './history'
 import { engineHealthy, rankMoves } from './engine'
@@ -165,6 +166,7 @@ export default function App({ user }: AppProps) {
           matchLength={reviewed.matchLength}
           historyId={reviewed.id}
           engineOk={engineOk}
+          names={reviewed.opponent ? ['You', reviewed.opponent] : undefined}
           subtitle={`${reviewed.matchLength}-point match · ${formatDate(reviewed.savedAt)}`}
           onClose={() => {
             setReviewing(null)
@@ -563,7 +565,7 @@ function matchOutcome(h: HistoryMatch): { text: string; tone: 'won' | 'lost' | '
 function gameResult(g: HistoryMatch['games'][number]): string {
   const r = g.game.result
   if (!r) return g.abandoned ? 'Abandoned' : 'Unfinished'
-  const who = r.winner === HUMAN ? 'You won' : 'gnubg won'
+  const who = r.winner === HUMAN ? 'You won' : `${g.opponent ?? 'gnubg'} won`
   const how = r.dropped ? ', double passed' : r.kind === 3 ? ', backgammon' : r.kind === 2 ? ', gammon' : ''
   return `${who} ${r.points} pt${r.points > 1 ? 's' : ''}${how}`
 }
@@ -593,6 +595,7 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
     setLevel(l)
     localStorage.setItem(LEVEL_KEY, l)
   }
+  const friends = !!useContext(AccountContext).user // friend games need the hosted server
   const won = history.filter((h) => !h.abandoned && h.score[0] >= h.matchLength).length
   const lost = history.filter((h) => !h.abandoned && h.score[1] >= h.matchLength).length
   const allReviews = history.flatMap((h) => h.games.flatMap((x) => (x.review ? [x.review.summary[0]] : [])))
@@ -655,6 +658,8 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
             </div>
           </section>
 
+          {friends && <FriendsCard />}
+
           <section className="stats">
             <div className="card stat">
               <div className="eyebrow">Matches</div>
@@ -699,7 +704,7 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
                       <div className="historyHead">
                         <div>
                           <div className="title">
-                            {h.matchLength}-point match · {levelInfo(h.botLevel).name}
+                            {h.matchLength}-point match · {h.opponent ? `vs ${h.opponent}` : levelInfo(h.botLevel).name}
                           </div>
                           <div className="date">{formatDate(h.startedAt)}</div>
                         </div>

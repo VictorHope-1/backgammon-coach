@@ -8,7 +8,7 @@ import type { Player } from '../game/rules'
 import { Board } from './Board'
 import { Alert, AppBar, Icon } from './ui'
 
-const NAMES: [string, string] = ['You', 'gnubg']
+const DEFAULT_NAMES: [string, string] = ['You', 'gnubg']
 const LABEL_TEXT: Record<Label | 'forced', string> = {
   best: 'Best',
   good: 'Good',
@@ -34,10 +34,12 @@ interface Props {
   /** Shown under the title, e.g. "5-point match, 11 Dec". */
   subtitle?: string
   engineOk?: boolean | null
+  /** Player names, you first; the opponent is gnubg unless this says otherwise. */
+  names?: [string, string]
   onClose: () => void
 }
 
-export function Review({ game, matchLength, historyId, subtitle, engineOk = null, onClose }: Props) {
+export function Review({ game, matchLength, historyId, subtitle, engineOk = null, names: NAMES = DEFAULT_NAMES, onClose }: Props) {
   const key = cacheKey(game, matchLength)
   const [review, setReview] = useState<GameReview | null>(() => cache.get(key) ?? (historyId ? savedReview(historyId) : undefined) ?? null)
   const [progress, setProgress] = useState<[number, number]>([0, 0])
@@ -180,7 +182,8 @@ export function Review({ game, matchLength, historyId, subtitle, engineOk = null
 
   const shown = view === 'played' && d.playedPosition ? d.playedPosition : view === 'best' && d.bestPosition ? d.bestPosition : d.position
   const isMove = d.kind === 'move'
-  const notes = explain(d)
+  // the notes call player 1 "gnubg"; in a game against a friend, use their name
+  const notes = explain(d).map((n) => (d.player === 1 ? n.replace(/^gnubg would/, `${NAMES[1]} would`) : n))
   const prevBad = findBad(-1)
   const nextBad = findBad(1)
   const canCompare = isMove && d.label !== 'forced'
@@ -202,6 +205,7 @@ export function Review({ game, matchLength, historyId, subtitle, engineOk = null
               targets={new Set()}
               onSource={() => {}}
               onTarget={() => {}}
+              names={NAMES === DEFAULT_NAMES ? undefined : ['YOU', NAMES[1].length > 9 ? NAMES[1].slice(0, 8) + '…' : NAMES[1]]}
             />
           </div>
           <div className="reviewToolbar boardFrame">
@@ -243,16 +247,16 @@ export function Review({ game, matchLength, historyId, subtitle, engineOk = null
         </section>
 
         <aside className="reviewSide">
-          <Summary review={review} />
+          <Summary review={review} names={NAMES} />
 
           <div className="card verdict">
             <div className="verdictHead">
               <span className={`badge ${d.label}`}>{LABEL_TEXT[d.label]}</span>
-              <span className="verdictTitle">{describe(d)}</span>
+              <span className="verdictTitle">{describe(d, NAMES)}</span>
             </div>
             {d.label !== 'forced' && d.label !== 'best' && (
               <div className="verdictLoss">
-                Best was <strong>{d.best}</strong>. {d.player === 0 ? 'You' : 'gnubg'} lost{' '}
+                Best was <strong>{d.best}</strong>. {NAMES[d.player]} lost{' '}
                 <strong>{d.loss.toFixed(3)}</strong> equity.
               </div>
             )}
@@ -268,7 +272,7 @@ export function Review({ game, matchLength, historyId, subtitle, engineOk = null
                 <thead>
                   <tr>
                     <th>{isMove ? 'Candidate moves' : d.kind === 'cube' ? 'Cube action' : 'Response'}</th>
-                    <th className="num">{isMove ? 'Loss' : `Equity (${d.player === 0 ? 'you' : 'gnubg'})`}</th>
+                    <th className="num">{isMove ? 'Loss' : `Equity (${d.player === 0 ? 'you' : NAMES[1]})`}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -322,7 +326,7 @@ const LABEL_VAR: Record<Label, string> = {
   blunder: 'var(--l-blunder)',
 }
 
-function Summary({ review }: { review: GameReview }) {
+function Summary({ review, names: NAMES }: { review: GameReview; names: [string, string] }) {
   return (
     <div className="card summaryCard">
       {([0, 1] as Player[]).map((p) => {
@@ -377,8 +381,8 @@ function diceText(d: ReviewedDecision) {
   return d.dice ? `${d.dice[0]}-${d.dice[1]}` : ''
 }
 
-function describe(d: ReviewedDecision): string {
-  const who = d.player === 0 ? 'You' : 'gnubg'
+function describe(d: ReviewedDecision, names: [string, string]): string {
+  const who = names[d.player]
   if (d.kind === 'move') return `${who} rolled ${diceText(d)} and played ${d.played}.`
   if (d.kind === 'cube') return `${who} chose: ${d.played}.`
   return `${who} chose to ${d.played.toLowerCase()} the double.`

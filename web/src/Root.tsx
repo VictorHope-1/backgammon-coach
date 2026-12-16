@@ -10,6 +10,8 @@ import Puzzles from './puzzles/Puzzles'
 import { getProgress, setPuzzleAccount } from './puzzles/progress'
 import Learn, { Welcome } from './learn/Learn'
 import Admin from './components/Admin'
+import FriendGame from './friends/FriendGame'
+import JoinGame from './friends/JoinGame'
 import { decide, getLearn, setLearnAccount, useLearn } from './learn/progress'
 import { loadHistory } from './history'
 
@@ -47,7 +49,14 @@ export default function Root() {
         <span className="spinner" aria-label="Loading" />
       </div>
     )
-  if (auth.mode === 'signedOut') return <SignIn invite={auth.invite} onSignedIn={() => checkAuth().then(setAuth)} />
+  if (auth.mode === 'signedOut')
+    return (
+      <SignIn
+        invite={auth.invite}
+        gameCode={route.page === 'join' ? route.code : undefined}
+        onSignedIn={() => checkAuth().then(setAuth)}
+      />
+    )
 
   const user = auth.mode === 'signedIn' ? auth.username : null
   const admin = auth.mode === 'signedIn' && !!auth.admin
@@ -58,8 +67,12 @@ export default function Root() {
   }
   return (
     <AccountContext.Provider value={{ user, admin, onSignOut }}>
-      {route.page === 'play' ? (
+      {route.page === 'play' || ((route.page === 'friend' || route.page === 'join') && !user) ? (
         <App key={user ?? 'local'} user={user} />
+      ) : route.page === 'friend' && user ? (
+        <FriendGame key={route.id} id={route.id} />
+      ) : route.page === 'join' && user ? (
+        <JoinGame code={route.code} />
       ) : route.page === 'admin' ? (
         <Admin />
       ) : route.page === 'learn' || route.page === 'lesson' ? (
@@ -67,7 +80,7 @@ export default function Root() {
       ) : (
         <Puzzles route={route} />
       )}
-      {!learn.decided && route.page !== 'lesson' && route.page !== 'learn' && route.page !== 'admin' && <Welcome />}
+      {!learn.decided && (route.page === 'play' || route.page === 'puzzles' || route.page === 'library' || route.page === 'puzzle') && <Welcome />}
     </AccountContext.Provider>
   )
 }

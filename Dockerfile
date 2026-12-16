@@ -16,6 +16,9 @@ RUN apt-get update \
 WORKDIR /app
 COPY engine/server.py engine/server.py
 COPY server/server.mjs server/server.mjs
+# the game rules, shared with the web app; the server runs them for friend games
+COPY web/package.json web/package.json
+COPY web/src/game/rules.ts web/src/game/match.ts web/src/game/online.ts web/src/game/
 COPY --from=web /web/dist web/dist
 ENV PORT=8080 \
     DATA_DIR=/data \
