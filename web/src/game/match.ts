@@ -87,8 +87,8 @@ function newGame(number: number, crawford: boolean): GameState {
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
-export function newMatch(length: number, level?: BotLevel): MatchState {
-  return { id: newId(), length, level, score: [0, 0], crawfordUsed: false, game: newGame(1, false), games: [] }
+export function newMatch(length: number, level?: BotLevel, persona?: string): MatchState {
+  return { id: newId(), length, level, ...(persona ? { persona } : {}), score: [0, 0], crawfordUsed: false, game: newGame(1, false), games: [] }
 }
 
 function withGame(m: MatchState, g: Partial<GameState>): MatchState {
