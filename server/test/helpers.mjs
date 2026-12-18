@@ -17,7 +17,7 @@ export async function startServer(env = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'gammonly-test-'))
   const port = await freePort()
   const child = spawn(process.execPath, [new URL('../server.mjs', import.meta.url).pathname], {
-    env: { ...process.env, PORT: String(port), DATA_DIR: dir, INVITE_CODE: 'letmein', SECURE_COOKIES: '0', ENGINE_CMD: '', ENGINE_URL: 'http://127.0.0.1:1', NODE_NO_WARNINGS: '1', ...env },
+    env: { ...process.env, PORT: String(port), DATA_DIR: dir, INVITE_CODE: 'letmein', SECURE_COOKIES: '0', ENGINE_CMD: '', ENGINE_URL: 'http://127.0.0.1:1', NODE_NO_WARNINGS: '1', PUSH_OFF: '1', ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   let log = ''

@@ -23,3 +23,23 @@ test('rematch seats both players in a new game, once', async () => {
   assert.equal(v.seat, 1)
   assert.equal((await ann.get(`/api/friends/games/${g.id}`)).data.rematchId, r1.data.id)
 })
+
+test('tells the other player when it is their move, and a friend joining', async () => {
+  const cat = await signUp(srv.base, 'cat')
+  const dan = await signUp(srv.base, 'dan')
+  const g = (await cat.post('/api/friends/games', { length: 1 })).data
+  await dan.post('/api/friends/join', { code: g.code })
+  assert.ok((await cat.get('/api/push/test-log')).data.some((m) => m.title === 'dan joined your game'))
+  await playOut([cat, dan], g.id, online)
+  const both = [...(await cat.get('/api/push/test-log')).data, ...(await dan.get('/api/push/test-log')).data]
+  assert.ok(both.some((m) => /^Your move against/.test(m.title)))
+  assert.ok(both.some((m) => / won the match$/.test(m.title)))
+  assert.ok(both.every((m) => m.url === `/#/friend/${g.id}` || m.title.endsWith('joined your game')))
+})
+
+test('push subscriptions are checked', async () => {
+  const eve = await signUp(srv.base, 'eve')
+  assert.equal((await eve.post('/api/push/subscribe', { subscription: { endpoint: 'http://evil/', keys: { p256dh: 'x', auth: 'y' } } })).status, 400)
+  assert.equal((await eve.post('/api/push/subscribe', { subscription: { endpoint: 'https://push.example/abc', keys: { p256dh: 'x', auth: 'y' } } })).status, 200)
+  assert.equal(Buffer.from((await eve.get('/api/push/key')).data.publicKey, 'base64url').length, 65)
+})

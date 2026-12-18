@@ -18,6 +18,7 @@ import { extname, join, normalize, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
 import { createGzip } from 'node:zlib'
+import { loadVapid, sendPush } from './push.mjs'
 
 const scrypt = promisify(scryptCb)
 
@@ -103,6 +104,16 @@ function addColumn(table, column, type) {
 }
 // the game a rematch was started as, so the other player can follow it
 addColumn('friend_games', 'rematch_id', 'TEXT')
+db.exec(`
+  CREATE TABLE IF NOT EXISTS push_subs (
+    endpoint TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs (user_id);
+`)
 
 const q = {
   adminUsers: db.prepare(
@@ -165,6 +176,13 @@ const q = {
     `DELETE FROM friend_games WHERE (guest_id IS NULL AND created_at < ?) OR
        (updated_at < ? AND (abandoned_by IS NOT NULL OR json_extract(state, '$.game.phase') = 'matchOver'))`,
   ),
+  pushSubs: db.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?'),
+  addPushSub: db.prepare(
+    `INSERT INTO push_subs (endpoint, user_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth`,
+  ),
+  dropPushSub: db.prepare('DELETE FROM push_subs WHERE endpoint = ?'),
+  dropUserPushSub: db.prepare('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?'),
   learn: db.prepare('SELECT data FROM learn_progress WHERE user_id = ?'),
   putLearn: db.prepare(
     `INSERT INTO learn_progress (user_id, data, updated_at) VALUES (?, ?, ?)
@@ -280,6 +298,27 @@ async function readJson(req) {
   }
 }
 
+// ---------- notifications ----------
+const vapid = loadVapid(DATA_DIR)
+// push services want a way to reach whoever runs the server; the app's own address will do
+const PUSH_SUBJECT = process.env.PUSH_SUBJECT ?? 'https://frosty-grove-201.fly.dev'
+const PUSH_OFF = process.env.PUSH_OFF === '1' // tests
+/** Messages sent, for the tests (PUSH_OFF=1 keeps them here instead of sending). */
+const pushLog = []
+
+/** Tell a player something on every device they've turned reminders on for. */
+function notify(userId, message) {
+  if (PUSH_OFF) {
+    pushLog.push({ userId, ...message })
+    return
+  }
+  for (const s of q.pushSubs.all(userId)) {
+    sendPush(vapid, PUSH_SUBJECT, { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, message).then((r) => {
+      if (r === 'gone') q.dropPushSub.run(s.endpoint)
+    })
+  }
+}
+
 const clientIp = (req) => (req.headers['fly-client-ip'] ?? req.socket.remoteAddress ?? '?').toString()
 
 // ---------- API ----------
@@ -384,6 +423,23 @@ async function api(req, res, path) {
     })
     return send(res, 200, { count: users.length, users })
   }
+
+  if (path === '/api/push/key' && req.method === 'GET') return send(res, 200, { publicKey: vapid.publicKey })
+  if (path === '/api/push/subscribe' && req.method === 'POST') {
+    const { subscription: sub } = await readJson(req)
+    const ok =
+      sub && typeof sub.endpoint === 'string' && /^https:\/\//.test(sub.endpoint) && sub.endpoint.length < 1000 &&
+      typeof sub.keys?.p256dh === 'string' && typeof sub.keys?.auth === 'string'
+    if (!ok) return send(res, 400, { error: 'bad subscription' })
+    q.addPushSub.run(sub.endpoint, user.id, sub.keys.p256dh, sub.keys.auth, Date.now())
+    return send(res, 200, { ok: true })
+  }
+  if (path === '/api/push/unsubscribe' && req.method === 'POST') {
+    const { endpoint } = await readJson(req)
+    if (typeof endpoint === 'string') q.dropUserPushSub.run(endpoint, user.id)
+    return send(res, 200, { ok: true })
+  }
+  if (path === '/api/push/test-log' && req.method === 'GET' && PUSH_OFF) return send(res, 200, pushLog.filter((m) => m.userId === user.id))
 
   if (path.startsWith('/api/friends/')) return friends(req, res, path, user, ip)
 
@@ -507,6 +563,23 @@ function broadcast(id) {
   }
 }
 
+/** After `actor` acted: tell the other player if it's now up to them and they're away. */
+function turnNotice(row, actor, before, after, actorName) {
+  const otherSeat = actor === 0 ? 1 : 0
+  const otherId = otherSeat === 0 ? row.host_id : row.guest_id
+  if (!otherId || isOnline(row.id, otherId)) return
+  const g = after.game
+  const url = `/#/friend/${row.id}`
+  let message = null
+  if (row.abandoned_by !== null) message = { title: `${actorName} abandoned your match`, body: 'You can still review the games.' }
+  else if (g.phase === 'matchOver') message = { title: `${actorName} won the match`, body: `Final score ${after.score[actor]}–${after.score[otherSeat]}.` }
+  else if (g.phase === 'doubled' && g.turn === actor) message = { title: `${actorName} doubled to ${g.cube.value * 2}`, body: 'Take or pass?' }
+  else if (g.phase === 'gameOver' && before.game.phase !== 'gameOver') message = { title: `Game ${g.number} is over`, body: 'Start the next game when you are ready.' }
+  else if ((g.phase === 'preRoll' || g.phase === 'moving') && g.turn === otherSeat && !(before.game.turn === otherSeat && before.game.phase === g.phase))
+    message = { title: `Your move against ${actorName}`, body: g.phase === 'moving' ? 'Your dice are rolled.' : 'Your turn to roll.' }
+  if (message) notify(otherId, { ...message, url, tag: row.id })
+}
+
 async function friends(req, res, path, user, ip) {
   if (path === '/api/friends/games' && req.method === 'GET') {
     return send(res, 200, q.friendGamesOf.all(user.id, user.id).map((r) => summaryOf(r, user.id)))
@@ -537,6 +610,8 @@ async function friends(req, res, path, user, ip) {
     const r = q.joinFriendGame.run(user.id, Date.now(), row.id)
     if (r.changes === 0) return send(res, 409, { error: 'Someone has already joined that game.' })
     broadcast(row.id)
+    if (!isOnline(row.id, row.host_id))
+      notify(row.host_id, { title: `${user.username} joined your game`, body: 'Roll to start whenever you like.', url: `/#/friend/${row.id}`, tag: row.id })
     return send(res, 200, { id: row.id })
   }
 
@@ -599,6 +674,7 @@ async function friends(req, res, path, user, ip) {
       return send(res, 200, { id: q.friendGame.get(id).rematch_id })
     }
     broadcast(id)
+    if (!isOnline(id, opponent)) notify(opponent, { title: `${user.username} wants a rematch`, body: `A new ${length}-point match is ready.`, url: `/#/friend/${id2}`, tag: id2 })
     return send(res, 200, { id: id2 })
   }
 
@@ -617,7 +693,9 @@ async function friends(req, res, path, user, ip) {
     const r = q.saveFriendGame.run(JSON.stringify(next), row.version + 1, abandonedBy, Date.now(), id, row.version)
     if (r.changes === 0) return send(res, 409, { error: 'The game moved on. Try again.', game: viewOf(q.friendGame.get(id), seat) })
     broadcast(id)
-    return send(res, 200, viewOf(q.friendGame.get(id), seat))
+    const saved = q.friendGame.get(id)
+    turnNotice(saved, seat, JSON.parse(row.state), next, user.username)
+    return send(res, 200, viewOf(saved, seat))
   }
 
   return send(res, 404, { error: 'not found' })

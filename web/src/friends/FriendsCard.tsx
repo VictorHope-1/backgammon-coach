@@ -5,6 +5,7 @@ import { Alert } from '../components/ui'
 import { navigate } from '../nav'
 import { createFriendGame, joinFriendGame, listFriendGames, type FriendGameSummary } from './api'
 import './friends.css'
+import { Reminders } from './Reminders'
 
 const LENGTHS = [1, 3, 5, 7]
 
@@ -71,6 +72,7 @@ export function FriendsCard() {
         </button>
       </form>
       {error && <Alert tone="danger">{error}</Alert>}
+      <Reminders compact />
       {games.length > 0 && (
         <div className="friendList">
           {games.map((g) => (
