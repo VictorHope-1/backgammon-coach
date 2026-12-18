@@ -8,7 +8,8 @@ import { href, navigate } from '../nav'
 import { useMoveInput } from '../useMoveInput'
 import { explainChecker, explainCubePuzzle, explainTakePuzzle } from './explain'
 import { kindName, themeName, THEMES, type CubeAnswer, type CubePuzzle, type MovePuzzle, type Puzzle, type PuzzleMove } from './library'
-import { getProgress, pickNext, recordAttempt, useProgress } from './progress'
+import { getProgress, pickNext, recordAttempt, recordMistake, useProgress } from './progress'
+import type { MistakePuzzle } from './mine'
 
 const FILTER_KEY = 'bg-coach-puzzle-filter'
 export const getFilter = () => sessionStorage.getItem(FILTER_KEY) ?? 'all'
@@ -37,7 +38,8 @@ interface Result {
 
 type View = 'start' | 'yours' | 'best'
 
-export function PuzzleSolve({ puzzle, rated, all }: { puzzle: Puzzle; rated: boolean; all: Puzzle[] }) {
+/** `mine`: this puzzle is one of your own mistakes (and the rest of them, for "next"). */
+export function PuzzleSolve({ puzzle, rated, all, mine }: { puzzle: Puzzle; rated: boolean; all: Puzzle[]; mine?: { item: MistakePuzzle; list: MistakePuzzle[] } }) {
   const progress = useProgress()
   const [result, setResult] = useState<Result | null>(null)
   const [view, setView] = useState<View>('start')
@@ -59,7 +61,8 @@ export function PuzzleSolve({ puzzle, rated, all }: { puzzle: Puzzle; rated: boo
   }, [puzzle.id])
 
   const finish = (ok: boolean, answer: string, extra: Partial<Result> = {}) => {
-    const delta = recordAttempt(puzzle, ok, rated, answer)
+    if (mine) recordMistake(puzzle.id, ok && !extra.revealed)
+    const delta = mine ? 0 : recordAttempt(puzzle, ok, rated, answer)
     setResult({ ok, delta, answer, practice: !willRate, ...extra })
     setView(isMove ? 'yours' : 'start')
   }
@@ -85,7 +88,13 @@ export function PuzzleSolve({ puzzle, rated, all }: { puzzle: Puzzle; rated: boo
   }
 
   const next = () => {
-    if (rated) {
+    if (mine) {
+      const done = getProgress().mine ?? {}
+      const i = mine.list.findIndex((x) => x.puzzle.id === puzzle.id)
+      const after = [...mine.list.slice(i + 1), ...mine.list.slice(0, i)].find((x) => !done[x.puzzle.id]?.solved)
+      if (after) navigate({ page: 'mine', id: after.puzzle.id })
+      else navigate({ page: 'mine' })
+    } else if (rated) {
       if (!startTraining(all, getFilter(), puzzle.id)) setNoMore(true)
     } else navigate({ page: 'library' })
   }
@@ -109,13 +118,13 @@ export function PuzzleSolve({ puzzle, rated, all }: { puzzle: Puzzle; rated: boo
     <AppBar
       crumbs={
         <>
-          <strong>{rated ? 'Rated puzzle' : 'Practice puzzle'}</strong>
-          <span>#{puzzle.id}</span>
+          <strong>{mine ? 'Your mistake' : rated ? 'Rated puzzle' : 'Practice puzzle'}</strong>
+          {!mine && <span>#{puzzle.id}</span>}
         </>
       }
       actions={
-        <a className="btn ghost sm" href={href(rated ? { page: 'puzzles' } : { page: 'library' })}>
-          <Icon name="back" /> {rated ? 'Puzzles' : 'Library'}
+        <a className="btn ghost sm" href={href(mine ? { page: 'mine' } : rated ? { page: 'puzzles' } : { page: 'library' })}>
+          <Icon name="back" /> {mine ? 'Your mistakes' : rated ? 'Puzzles' : 'Library'}
         </a>
       }
     />
@@ -183,7 +192,12 @@ export function PuzzleSolve({ puzzle, rated, all }: { puzzle: Puzzle; rated: boo
               )}
               {puzzle.cube.value > 1 && <span>Cube at {puzzle.cube.value}, {puzzle.cube.owner === 0 ? 'yours' : puzzle.cube.owner === 1 ? "opponent's" : 'centred'}</span>}
             </div>
-            {!willRate && solving && <div className="practiceNote">{seenBefore ? "Practice: you've tried this puzzle before, so it's not rated." : 'Practice from the library: not rated.'}</div>}
+            {mine && (
+              <div className="practiceNote">
+                From your game against {mine.item.opponent}. You played {mine.item.played} here. Can you find what Monty would do?
+              </div>
+            )}
+            {!mine && !willRate && solving && <div className="practiceNote">{seenBefore ? "Practice: you've tried this puzzle before, so it's not rated." : 'Practice from the library: not rated.'}</div>}
           </div>
 
           {solving ? (
@@ -237,7 +251,7 @@ export function PuzzleSolve({ puzzle, rated, all }: { puzzle: Puzzle; rated: boo
               </div>
             </div>
           ) : (
-            <Answer puzzle={puzzle} result={result!} onNext={next} onRetry={retry} rated={rated} noMore={noMore} />
+            <Answer puzzle={puzzle} result={result!} onNext={next} onRetry={retry} rated={rated || !!mine} noMore={noMore} mine={!!mine} />
           )}
         </aside>
       </main>
@@ -259,7 +273,7 @@ function answerText(a: CubeAnswer, p: Puzzle): string {
   return a === 'take' ? 'Take' : 'Pass'
 }
 
-function Answer({ puzzle, result, onNext, onRetry, rated, noMore }: { puzzle: Puzzle; result: Result; onNext: () => void; onRetry: () => void; rated: boolean; noMore: boolean }) {
+function Answer({ puzzle, result, onNext, onRetry, rated, noMore, mine }: { puzzle: Puzzle; result: Result; onNext: () => void; onRetry: () => void; rated: boolean; noMore: boolean; mine?: boolean }) {
   const isMove = puzzle.kind === 'move'
   const best = isMove ? puzzle.moves[0].text : answerText(puzzle.answer, puzzle)
   const notes = useMemo(() => {
@@ -288,7 +302,7 @@ function Answer({ puzzle, result, onNext, onRetry, rated, noMore }: { puzzle: Pu
             {result.ok ? `${best} is what Monty plays.` : result.revealed ? `Monty plays ${best}.` : `You went for ${result.answer}. The best is ${best}.`}
           </div>
         </div>
-        {!result.practice && (
+        {!result.practice && !mine && (
           <span className={`ratingDelta ${result.delta >= 0 ? 'up' : 'down'}`}>
             {result.delta >= 0 ? '+' : '−'}
             {Math.abs(result.delta)}
@@ -337,7 +351,7 @@ function Answer({ puzzle, result, onNext, onRetry, rated, noMore }: { puzzle: Pu
                     {m.text}
                     {yours && <span className="playedTag">you</span>}
                   </td>
-                  <td className="num winCol">{Math.round(m.probs[0] * 100)}%</td>
+                  <td className="num winCol">{m.probs.length ? `${Math.round(m.probs[0] * 100)}%` : '–'}</td>
                   <td className={`num${zero ? ' zero' : ''}`}>{zero ? 'best' : `−${m.loss.toFixed(3)}`}</td>
                 </tr>
               )
@@ -345,7 +359,7 @@ function Answer({ puzzle, result, onNext, onRetry, rated, noMore }: { puzzle: Pu
           </tbody>
         </table>
       ) : (
-        <CubeTable p={puzzle} />
+        <CubeTable p={puzzle} noDoubleRow={!(mine && puzzle.kind === 'take')} />
       )}
 
       {tip && (
@@ -356,7 +370,7 @@ function Answer({ puzzle, result, onNext, onRetry, rated, noMore }: { puzzle: Pu
       )}
 
       <div className="themeTags">
-        <span className="muted">Puzzle rating {puzzle.rating}</span>
+        {!mine && <span className="muted">Puzzle rating {puzzle.rating}</span>}
         {puzzle.themes.map((t) => (
           <span key={t} className="badge neutral">
             {themeName(t)}
@@ -368,7 +382,7 @@ function Answer({ puzzle, result, onNext, onRetry, rated, noMore }: { puzzle: Pu
 </div>}
       <div className="btnRow">
         <button className="btn primary lg" onClick={onNext} disabled={noMore}>
-          {rated ? 'Next puzzle' : 'Back to library'} <Icon name="next" />
+          {mine ? 'Next mistake' : rated ? 'Next puzzle' : 'Back to library'} <Icon name="next" />
         </button>
         {!result.ok && (
           <button className="btn secondary lg" onClick={onRetry}>
@@ -380,14 +394,14 @@ function Answer({ puzzle, result, onNext, onRetry, rated, noMore }: { puzzle: Pu
   )
 }
 
-function CubeTable({ p }: { p: CubePuzzle }) {
+function CubeTable({ p, noDoubleRow = true }: { p: CubePuzzle; noDoubleRow?: boolean }) {
   const re = p.cube.owner !== -1
   const rows: [string, number][] = [
-    [re ? 'No redouble' : 'No double', p.eval.noDouble],
+    ...(noDoubleRow ? [[re ? 'No redouble' : 'No double', p.eval.noDouble] as [string, number]] : []),
     [`${re ? 'Redouble' : 'Double'}, take`, p.eval.doubleTake],
     [`${re ? 'Redouble' : 'Double'}, pass`, p.eval.doublePass],
   ]
-  const best = Math.max(p.eval.noDouble, Math.min(p.eval.doubleTake, p.eval.doublePass))
+  const best = noDoubleRow ? Math.max(p.eval.noDouble, Math.min(p.eval.doubleTake, p.eval.doublePass)) : Math.min(p.eval.doubleTake, p.eval.doublePass)
   return (
     <>
       <table className="alts">

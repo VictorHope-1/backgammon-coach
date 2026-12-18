@@ -24,6 +24,15 @@ export interface Progress {
   /** Most recent attempts, newest first. */
   recent: Attempt[]
   updatedAt: number
+  /** Your own mistakes replayed as puzzles (puzzles/mine.ts), by puzzle id. */
+  mine?: Record<string, MineAttempt>
+}
+
+export interface MineAttempt {
+  /** Found Monty's answer at least once. */
+  solved: boolean
+  tries: number
+  at: number
 }
 
 const START_RATING = 1200
@@ -132,6 +141,14 @@ export function recordAttempt(p: Puzzle, ok: boolean, rated: boolean, answer?: s
     updatedAt: at,
   })
   return delta
+}
+
+/** Record a try at one of your own mistakes. Not rated. */
+export function recordMistake(id: string, ok: boolean) {
+  const s = state
+  const was = s.mine?.[id]
+  const at = Date.now()
+  write({ ...s, mine: { ...s.mine, [id]: { solved: !!was?.solved || ok, tries: (was?.tries ?? 0) + 1, at } }, updatedAt: at })
 }
 
 export function resetProgress() {

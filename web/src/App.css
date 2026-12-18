@@ -656,3 +656,12 @@ a.btn { text-decoration: none; }
 .wgMark.mistake { background: var(--l-mistake); }
 .wgMark.blunder { background: var(--l-blunder); }
 .wgMark.now { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; background: var(--text); }
+
+/* your mistakes as puzzles */
+.mineList { display: flex; flex-direction: column; }
+.mineRow { display: grid; grid-template-columns: 96px 1fr auto; gap: 12px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--border); color: inherit; text-decoration: none; }
+.mineRow:last-child { border-bottom: 0; }
+.mineRow:hover { background: var(--surface-2); }
+.mineRow .badge { justify-self: start; }
+.mineWhat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mineWhat strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

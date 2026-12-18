@@ -7,6 +7,8 @@ import { savedReview, saveReview } from '../history'
 import type { Player } from '../game/rules'
 import { Board } from './Board'
 import { WinGraph } from './WinGraph'
+import { mistakeId } from '../puzzles/mine'
+import { href } from '../nav'
 import { Alert, AppBar, Icon } from './ui'
 
 const DEFAULT_NAMES: [string, string] = ['You', 'Monty']
@@ -270,6 +272,11 @@ export function Review({ game, matchLength, historyId, subtitle, engineOk = null
                   <li key={n}>{n}</li>
                 ))}
               </ul>
+            )}
+            {historyId && d.player === 0 && d.label !== 'forced' && d.loss >= 0.08 && (
+              <a className="btn secondary sm" href={href({ page: 'mine', id: mistakeId(historyId, d.index) })}>
+                <Icon name="puzzle" /> Try this position again as a puzzle
+              </a>
             )}
             {d.alternatives.length > 1 && (
               <table className="alts">
