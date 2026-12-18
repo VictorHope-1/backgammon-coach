@@ -638,3 +638,21 @@ a.btn { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   .slideIn, .dieRoll { animation: none; }
 }
+
+/* review: winning-chances graph */
+.winGraphCard { padding: 12px 14px; margin-top: 12px; }
+.winGraphHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+.winGraphNow { font-size: 13px; }
+.wgPlot { position: relative; height: 110px; cursor: pointer; }
+.wgPlot svg { width: 100%; height: 100%; display: block; }
+.wgAreaUp { fill: var(--accent-soft); }
+.wgAreaDown { fill: rgba(239, 93, 93, 0.12); }
+.wgMid { stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.wgCursor { stroke: var(--text-3); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.wgLine { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
+.wgMarks { position: absolute; inset: 0; pointer-events: none; }
+.wgMark { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; border: 2px solid var(--surface); }
+.wgMark.inaccuracy { background: var(--l-inaccuracy); }
+.wgMark.mistake { background: var(--l-mistake); }
+.wgMark.blunder { background: var(--l-blunder); }
+.wgMark.now { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; background: var(--text); }

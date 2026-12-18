@@ -6,6 +6,7 @@ import { accuracy, performanceRating, ratingName, reviewGame, type GameReview, t
 import { savedReview, saveReview } from '../history'
 import type { Player } from '../game/rules'
 import { Board } from './Board'
+import { WinGraph } from './WinGraph'
 import { Alert, AppBar, Icon } from './ui'
 
 const DEFAULT_NAMES: [string, string] = ['You', 'Monty']
@@ -243,6 +244,9 @@ export function Review({ game, matchLength, historyId, subtitle, engineOk = null
                 Next error
               </button>
             </div>
+          </div>
+          <div className="card boardFrame winGraphCard">
+            <WinGraph review={review} game={game} current={i} onPick={go} names={NAMES} />
           </div>
         </section>
 
