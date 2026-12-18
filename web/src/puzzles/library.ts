@@ -248,6 +248,7 @@ export const THEMES: Record<string, ThemeInfo> = {
   redouble: { name: 'Redoubles', blurb: 'Cube decisions when you already own the cube.', tip: 'Owning the cube is worth something, so you need a stronger position before you give it back with a redouble.' },
   matchplay: { name: 'Match play', blurb: 'Cube decisions at a match score.', tip: 'The match score changes the take points and the value of gammons, so the same position can be a double at one score and not at another.' },
   racecube: { name: 'Race cube', blurb: 'Cube decisions in a pure race.', tip: 'A common guide in long races (pips over 100): double with an 8% lead, redouble with 9%, and take up to a 12% deficit.' },
+  mine: { name: 'From your games', blurb: 'A mistake you made in one of your own games.', tip: '' },
   contactcube: { name: 'Contact cube', blurb: 'Cube decisions with contact.', tip: "With contact, count your threats. If the next exchange could leave them with a pass, it's often time to double." },
 }
 

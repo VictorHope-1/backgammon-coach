@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react'
 import './App.css'
 import { BOT, botStep, botToAct } from './bot'
 import { LEVELS, levelInfo, type BotLevel } from './levels'
+import { PERSONAS, personaInfo } from './personas'
 import { Board } from './components/Board'
 import { InstallHint } from './components/InstallHint'
 import { AccuracyBadge, Review } from './components/Review'
@@ -9,7 +10,7 @@ import { AccountContext, Alert, AppBar, Icon, useConfirm } from './components/ui
 import { FriendsCard } from './friends/FriendsCard'
 import { accuracy, combineSummaries, performanceRating, ratingName } from './game/review'
 import { deleteMatch, historyByMatch, loadHistory, matchIdOf, recordMatch, type HistoryMatch } from './history'
-import { engineHealthy, rankMoves } from './engine'
+import { engineHealthy, evaluateCube, rankMoves } from './engine'
 import { PRACTICE_FLAG } from './learn/Learn'
 import { completeLesson } from './learn/progress'
 import {
@@ -92,7 +93,7 @@ export default function App({ user }: AppProps) {
   }, [])
 
   const [hint, setHint] = useState<string | null>(null)
-  useEffect(() => setHint(null), [match?.game.dice, match?.game.turn])
+  useEffect(() => setHint(null), [match?.game.dice, match?.game.turn, match?.game.phase])
   useEffect(() => {
     if (match?.practice && match.game.phase === 'matchOver') completeLesson('practice')
   }, [match?.practice, match?.game.phase])
@@ -140,6 +141,37 @@ export default function App({ user }: AppProps) {
 
   const resetMove = input.reset
 
+  // Hints: in practice games and casual games against Monty. Each one is counted on
+  // the game, so your history shows which games you had help with.
+  const hintable =
+    !!g &&
+    !thinking &&
+    ((humanMoving && !noMoves) ||
+      (g.phase === 'preRoll' && g.turn === HUMAN && !!match && canDouble(match)) ||
+      (g.phase === 'doubled' && g.turn === BOT))
+  const askHint = async () => {
+    if (!match || !g) return
+    setHint('…')
+    try {
+      let text: string
+      if (g.phase === 'moving' && g.dice) {
+        const best = await rankMoves(match, HUMAN, g.dice, 2)
+        text = `Monty plays ${best[0]?.move ?? 'no move'}`
+      } else if (g.phase === 'preRoll') {
+        const c = await evaluateCube(match, HUMAN, 2)
+        text = Math.min(c.doubleTake, c.doubleDrop) > c.noDouble ? 'Monty would double here.' : "Monty wouldn't double yet. Just roll."
+      } else {
+        const c = await evaluateCube(match, BOT, 2)
+        text = c.doubleTake <= c.doubleDrop ? 'Monty would take.' : 'Monty would pass.'
+      }
+      setHint(text)
+      if (!match.practice) setMatch((cur) => (cur && cur.game === g ? { ...cur, game: { ...cur.game, hints: (cur.game.hints ?? 0) + 1 } } : cur))
+    } catch {
+      setHint(null)
+      setError("Couldn't get a hint. Monty may be offline.")
+    }
+  }
+
   const act = (fn: (m: MatchState) => MatchState) => {
     if (!match) return
     try {
@@ -166,8 +198,8 @@ export default function App({ user }: AppProps) {
           matchLength={reviewed.matchLength}
           historyId={reviewed.id}
           engineOk={engineOk}
-          names={reviewed.opponent ? ['You', reviewed.opponent] : undefined}
-          subtitle={`${reviewed.matchLength}-point match · ${formatDate(reviewed.savedAt)}`}
+          names={reviewed.opponent ? ['You', reviewed.opponent] : reviewed.persona ? ['You', botName(reviewed)] : undefined}
+          subtitle={`${reviewed.matchLength}-point match · ${formatDate(reviewed.savedAt)}${reviewed.game.hints ? ` · you used ${reviewed.game.hints} hint${reviewed.game.hints > 1 ? 's' : ''}` : ''}`}
           onClose={() => {
             setReviewing(null)
             setHistoryVersion((v) => v + 1)
@@ -182,7 +214,7 @@ export default function App({ user }: AppProps) {
     return (
       <>
         <Home
-          onStart={(n, level) => setMatch(newMatch(n, level))}
+          onStart={(n, level, persona) => setMatch(newMatch(n, level, persona))}
           engineOk={engineOk}
           history={historyByMatch()}
           historyVersion={historyVersion}
@@ -258,27 +290,15 @@ export default function App({ user }: AppProps) {
         </button>
       </div>
     )}
-    {match.practice && humanMoving && !noMoves && (
+    {hintable && (
       <div className="practiceHint">
         {hint ? (
           <span>
-            <Icon name="bulb" /> Monty plays <strong className="mono">{hint}</strong>
+            <Icon name="bulb" /> {hint}
           </span>
         ) : (
-          <button
-            className="btn ghost sm"
-            onClick={async () => {
-              setHint('…')
-              try {
-                const best = await rankMoves(match, HUMAN, g.dice!, 0)
-                setHint(best[0]?.move ?? 'no move')
-              } catch {
-                setHint(null)
-                setError("Couldn't get a hint. Monty may be offline.")
-              }
-            }}
-          >
-            <Icon name="bulb" /> Show me Monty's move
+          <button className="btn ghost sm" onClick={askHint}>
+            <Icon name="bulb" /> {humanMoving ? "Show me Monty's move" : g.phase === 'doubled' ? 'Should I take?' : 'Should I double?'}
           </button>
         )}
       </div>
@@ -314,8 +334,19 @@ export default function App({ user }: AppProps) {
     )}
     {g.phase === 'matchOver' && (
       <>
+        {!match.practice && (
+          <button
+            className="btn primary lg block"
+            onClick={() => {
+              setReviewing(null)
+              setMatch(newMatch(match.length, match.level, match.persona))
+            }}
+          >
+            <Icon name="play" /> Rematch
+          </button>
+        )}
         <button
-          className="btn primary lg block"
+          className={`btn ${match.practice ? 'primary' : 'secondary'} lg block`}
           onClick={() => {
             setReviewing(null)
             setMatch(null)
@@ -361,6 +392,8 @@ export default function App({ user }: AppProps) {
       onSource={onSource}
       onTarget={onTarget}
       wide={wide}
+      animate
+      names={match.persona ? ['YOU', botName(match).toUpperCase()] : undefined}
     />
   )
 
@@ -383,6 +416,8 @@ export default function App({ user }: AppProps) {
         }
         onAbandon={g.phase !== 'matchOver' ? onAbandon : undefined}
         dialog={dialog}
+        opponent={match.persona ? botName(match) : undefined}
+        detail={match.persona ? `Game ${g.number} · vs ${opponentLabel(match)}` : undefined}
       />
     )
 
@@ -394,7 +429,7 @@ export default function App({ user }: AppProps) {
           <>
             <strong>{match.practice ? 'Practice game' : `${match.length}-point match`}</strong>
             {!match.practice && <span>Game {g.number}</span>}
-            {!match.practice && <span className="badge neutral">{levelInfo(match.level).name} bot</span>}
+            {!match.practice && <span className="badge neutral">{match.persona ? `vs ${opponentLabel(match)}` : `${levelInfo(match.level).name} bot`}</span>}
             {g.crawford && <span className="badge neutral">Crawford</span>}
           </>
         }
@@ -409,7 +444,7 @@ export default function App({ user }: AppProps) {
         <aside className="sidebar">
           <PlayerCard
             player={1}
-            name="Monty"
+            name={botName(match)}
             meta={`${pipCount(shownPos[1])} pips`}
             score={match.score[1]}
             active={live && g.turn === BOT}
@@ -447,9 +482,9 @@ export default function App({ user }: AppProps) {
           <div className="card matchInfo">
             <span>
               <strong>{match.length}-point match</strong> · first to {match.length}
-              {!match.practice && <> · {levelInfo(match.level).name} bot</>}
+              {!match.practice && <> · {match.persona ? opponentLabel(match) : `${levelInfo(match.level).name} bot`}</>}
             </span>
-            <span>Cube {g.cube.value === 1 ? 'centred' : `${g.cube.value} · ${g.cube.owner === HUMAN ? 'yours' : 'Monty'}`}</span>
+            <span>Cube {g.cube.value === 1 ? 'centred' : `${g.cube.value} · ${g.cube.owner === HUMAN ? 'yours' : botName(match) + "'s"}`}</span>
           </div>
 
           {g.phase !== 'matchOver' && (
@@ -533,21 +568,32 @@ function PlayerCard({
 
 function statusText(m: MatchState, thinking: boolean): [string, string] {
   const g = m.game
+  const bot = botName(m)
   if (g.phase === 'matchOver' && m.abandoned) return ['Match abandoned', 'You can still review the games.']
-  if (g.phase === 'matchOver') return m.winner === HUMAN ? ['You won the match!', `Final score ${m.score[0]}–${m.score[1]}.`] : ['Monty won the match', `Final score ${m.score[0]}–${m.score[1]}.`]
+  if (g.phase === 'matchOver') return m.winner === HUMAN ? ['You won the match!', `Final score ${m.score[0]}–${m.score[1]}.`] : [`${bot} won the match`, `Final score ${m.score[0]}–${m.score[1]}.`]
   if (g.phase === 'gameOver' && g.result) {
-    const who = g.result.winner === HUMAN ? 'You win' : 'Monty wins'
+    const who = g.result.winner === HUMAN ? 'You win' : `${bot} wins`
     const how = g.result.dropped ? 'Double passed.' : g.result.kind === 3 ? 'Backgammon.' : g.result.kind === 2 ? 'Gammon.' : ''
     return [`${who} ${g.result.points} point${g.result.points > 1 ? 's' : ''}`, how]
   }
   if (g.phase === 'opening') return [`Game ${g.number}`, 'Roll one die each to see who starts.']
-  if (thinking) return g.phase === 'doubled' ? ['Monty is thinking about your double…', ''] : ['Monty is thinking…', '']
-  if (g.phase === 'doubled') return g.turn === BOT ? [`Monty doubles to ${g.cube.value * 2}`, `Take and play on for ${g.cube.value * 2}, or pass and lose ${g.cube.value} point${g.cube.value > 1 ? 's' : ''} now.`] : ['', '']
+  if (thinking) return g.phase === 'doubled' ? [`${bot} is thinking about your double…`, ''] : [`${bot} is thinking…`, '']
+  if (g.phase === 'doubled') return g.turn === BOT ? [`${bot} doubles to ${g.cube.value * 2}`, `Take and play on for ${g.cube.value * 2}, or pass and lose ${g.cube.value} point${g.cube.value > 1 ? 's' : ''} now.`] : ['', '']
   if (g.turn === HUMAN) {
     if (g.phase === 'preRoll') return ['Your turn', canDouble(m) ? 'Roll, or double first if you like.' : 'Roll the dice.']
     if (g.phase === 'moving') return ['Make your move', 'Tap a highlighted checker, then tap where you want it to go.']
   }
   return ['', '']
+}
+
+/** What to call the bot: Monty, or the character's first name. */
+export function botName(m: { persona?: string }): string {
+  return personaInfo(m.persona)?.name.split(' ').at(-1) ?? 'Monty'
+}
+
+/** "Medium", or a character's full name, for headers and history. */
+function opponentLabel(m: { persona?: string; botLevel?: BotLevel; level?: BotLevel }): string {
+  return personaInfo(m.persona)?.name ?? levelInfo(m.botLevel ?? m.level).name
 }
 
 function formatDate(t: number) {
@@ -556,6 +602,7 @@ function formatDate(t: number) {
 
 function matchOutcome(h: HistoryMatch): { text: string; tone: 'won' | 'lost' | 'neutral' } {
   const [you, bot] = h.score
+  if (h.timedOut !== undefined) return h.timedOut === 0 ? { text: 'Lost on time', tone: 'lost' } : { text: 'Won on time', tone: 'won' }
   if (h.abandoned) return { text: 'Abandoned', tone: 'neutral' }
   if (you >= h.matchLength) return { text: 'Won', tone: 'won' }
   if (bot >= h.matchLength) return { text: 'Lost', tone: 'lost' }
@@ -565,12 +612,13 @@ function matchOutcome(h: HistoryMatch): { text: string; tone: 'won' | 'lost' | '
 function gameResult(g: HistoryMatch['games'][number]): string {
   const r = g.game.result
   if (!r) return g.abandoned ? 'Abandoned' : 'Unfinished'
-  const who = r.winner === HUMAN ? 'You won' : `${g.opponent ?? 'Monty'} won`
+  const who = r.winner === HUMAN ? 'You won' : `${g.opponent ?? botName(g)} won`
   const how = r.dropped ? ', double passed' : r.kind === 3 ? ', backgammon' : r.kind === 2 ? ', gammon' : ''
   return `${who} ${r.points} pt${r.points > 1 ? 's' : ''}${how}`
 }
 
 const LEVEL_KEY = 'bg-coach-level'
+const PERSONA_KEY = 'bg-coach-persona'
 
 const LENGTHS: { n: number; name: string; hint: string }[] = [
   { n: 1, name: 'Single game', hint: 'About 5 minutes' },
@@ -580,7 +628,7 @@ const LENGTHS: { n: number; name: string; hint: string }[] = [
 ]
 
 interface HomeProps {
-  onStart: (n: number, level: BotLevel) => void
+  onStart: (n: number, level: BotLevel, persona?: string) => void
   engineOk: boolean | null
   history: HistoryMatch[]
   historyVersion: number
@@ -591,10 +639,18 @@ interface HomeProps {
 function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
   const [length, setLength] = useState(5)
   const [level, setLevel] = useState<BotLevel>(() => (localStorage.getItem(LEVEL_KEY) as BotLevel | null) ?? 'medium')
+  const [persona, setPersona] = useState<string | undefined>(() => localStorage.getItem(PERSONA_KEY) ?? undefined)
   const chooseLevel = (l: BotLevel) => {
     setLevel(l)
+    setPersona(undefined)
     localStorage.setItem(LEVEL_KEY, l)
+    localStorage.removeItem(PERSONA_KEY)
   }
+  const choosePersona = (id: string) => {
+    setPersona(id)
+    localStorage.setItem(PERSONA_KEY, id)
+  }
+  const picked = personaInfo(persona)
   const friends = !!useContext(AccountContext).user // friend games need the hosted server
   const won = history.filter((h) => !h.abandoned && h.score[0] >= h.matchLength).length
   const lost = history.filter((h) => !h.abandoned && h.score[1] >= h.matchLength).length
@@ -640,8 +696,8 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
                 <button
                   key={o.id}
                   role="radio"
-                  aria-checked={level === o.id}
-                  className={`lengthOption${level === o.id ? ' selected' : ''}`}
+                  aria-checked={!picked && level === o.id}
+                  className={`lengthOption${!picked && level === o.id ? ' selected' : ''}`}
                   onClick={() => chooseLevel(o.id)}
                   onDoubleClick={() => onStart(length, o.id)}
                 >
@@ -650,9 +706,26 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
                 </button>
               ))}
             </div>
+            <div className="eyebrow pickerLabel">Or play one of Monty's characters</div>
+            <div className="lengthPicker levelPicker" role="radiogroup" aria-label="Characters">
+              {PERSONAS.map((o) => (
+                <button
+                  key={o.id}
+                  role="radio"
+                  aria-checked={persona === o.id}
+                  className={`lengthOption persona${persona === o.id ? ' selected' : ''}`}
+                  onClick={() => choosePersona(o.id)}
+                  onDoubleClick={() => onStart(length, level, o.id)}
+                >
+                  <span className="name">{o.name}</span>
+                  <span className="hint">{o.hint}</span>
+                </button>
+              ))}
+            </div>
+            {picked && <p className="personaAbout muted">{picked.about}</p>}
             <div className="heroActions">
-              <button className="btn primary lg" onClick={() => onStart(length, level)} disabled={engineOk === false}>
-                <Icon name="play" /> Start {length}-point match · {levelInfo(level).name}
+              <button className="btn primary lg" onClick={() => onStart(length, level, picked?.id)} disabled={engineOk === false}>
+                <Icon name="play" /> Start {length}-point match · {picked ? picked.name : levelInfo(level).name}
               </button>
               <span className="muted">Played with the doubling cube and the Crawford rule.</span>
             </div>
@@ -704,7 +777,7 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
                       <div className="historyHead">
                         <div>
                           <div className="title">
-                            {h.matchLength}-point match · {h.opponent ? `vs ${h.opponent}` : levelInfo(h.botLevel).name}
+                            {h.matchLength}-point match · {h.opponent ? `vs ${h.opponent}` : opponentLabel(h)}
                           </div>
                           <div className="date">{formatDate(h.startedAt)}</div>
                         </div>
@@ -729,7 +802,10 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
                         {h.games.map((x) => (
                           <div key={x.id} className="historyGame">
                             <span className="gname">Game {x.number}</span>
-                            <span className="muted">{gameResult(x)}</span>
+                            <span className="muted">
+                              {gameResult(x)}
+                              {!!x.game.hints && ` · ${x.game.hints} hint${x.game.hints > 1 ? 's' : ''}`}
+                            </span>
                             <span>{x.review ? <AccuracyBadge s={x.review.summary[0]} /> : <span className="muted">Not reviewed yet</span>}</span>
                             <button className={`btn sm ${x.review ? 'secondary' : 'primary'}`} onClick={() => onReview(x.id)}>
                               {x.review ? 'Open review' : 'Review'}
@@ -747,6 +823,14 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
 
         <aside className="hubSide">
         <PuzzlePromo />
+        <section className="card dailyCard">
+          <div className="eyebrow">Analysis board</div>
+          <div className="dailyTitle">Ask Monty about any position</div>
+          <div className="muted">Set up a position, or paste a Position ID or XGID, and see the best move or the right cube decision. You can send a link to a friend.</div>
+          <a className="btn secondary block" href="#/analyse">
+            <Icon name="chart" /> Open the analysis board
+          </a>
+        </section>
         <section className="card howItWorks">
           <div className="eyebrow">How it works</div>
           <ol>

@@ -44,6 +44,8 @@ export interface GameState {
   openingDice?: Dice
   result?: GameResult
   log: LogEntry[]
+  /** How many times the player asked Monty for a hint during this game. */
+  hints?: number
 }
 
 export interface MatchState {
@@ -63,6 +65,10 @@ export interface MatchState {
   level?: BotLevel
   /** Username of the friend this match is against; missing for matches against gnubg. */
   opponent?: string
+  /** One of Monty's characters (personas.ts), when playing one instead of a level. */
+  persona?: string
+  /** Friend games with a clock: the player who ran out of time (and lost the match). */
+  timedOut?: Player
 }
 
 const rollDie = () => 1 + Math.floor(Math.random() * 6)
@@ -83,8 +89,8 @@ function newGame(number: number, crawford: boolean): GameState {
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
-export function newMatch(length: number, level?: BotLevel): MatchState {
-  return { id: newId(), length, level, score: [0, 0], crawfordUsed: false, game: newGame(1, false), games: [] }
+export function newMatch(length: number, level?: BotLevel, persona?: string): MatchState {
+  return { id: newId(), length, level, ...(persona ? { persona } : {}), score: [0, 0], crawfordUsed: false, game: newGame(1, false), games: [] }
 }
 
 function withGame(m: MatchState, g: Partial<GameState>): MatchState {
@@ -199,6 +205,12 @@ export function nextGame(m: MatchState): MatchState {
 }
 
 /** Stop the match early. The current game ends where it stands but keeps its log for review. */
+/** `loser` ran out of time: the match ends and the other player wins it. */
+export function timeoutMatch(m: MatchState, loser: Player): MatchState {
+  if (m.game.phase === 'matchOver') throw new Error('match already over')
+  return { ...m, timedOut: loser, winner: other(loser), game: { ...m.game, phase: 'matchOver', dice: null } }
+}
+
 export function abandonMatch(m: MatchState): MatchState {
   if (m.game.phase === 'matchOver') throw new Error('match already over')
   return { ...m, abandoned: true, game: { ...m.game, phase: 'matchOver', dice: null } }

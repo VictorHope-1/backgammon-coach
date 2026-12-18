@@ -77,9 +77,33 @@ python3 tools/puzzles/build.py cands-*.jsonl > web/public/puzzles/library.json
 The hosted app is a Progressive Web App. Open it in Chrome on Android and tap **Install** (or the
 menu's *Add to Home screen*); on iPhone open it in Safari, tap Share, then **Add to Home Screen**.
 It then opens full screen with its own icon, like a native app. The app and the puzzle library are
-cached (`web/public/sw.js`), so puzzles, the library and saved reviews work offline; playing gnubg
-and new reviews need a connection. Laptops can install it from Chrome or Edge the same way, or just
-use the browser.
+cached (`web/public/sw.js`), so puzzles, the library and saved reviews work offline.
+
+There are also real Android and iPhone apps (Capacitor, in `mobile/`), see
+[mobile/README.md](mobile/README.md). GitHub builds an installable Android APK on every change.
+
+### Offline engine
+
+When the server's engine can't be reached (no signal, or the server is down), the app uses
+wildbg on the device instead (`web/src/offline/`, WebAssembly in a Web Worker, MIT/Apache).
+It plays every game as a money game, so it's rougher on match play and the cube. Reviews made
+with it are marked, and checked again by gnubg once the server answers.
+
+### Everything else
+
+- **Playing Monty:** sounds and moving checkers, a rematch button, hints, and four characters
+  with their own styles (Careful Cara, Reckless Rex, Back-game Bella, Racing Ray).
+- **Reviews:** a winning-chances graph, a link to open any position in the analysis board, and
+  your mistakes become puzzles (`#/puzzles/mine`).
+- **Progress** (`#/progress`): accuracy and puzzle rating charts, results by opponent, and a
+  coaching report that finds the kinds of positions that cost you most.
+- **Analysis board** (`#/analyse`): set up any position, paste a Position ID, XGID or link, ask
+  for the best move or cube action, and share it as a link.
+- **Friends** (`#/friends`): friends list, challenges, chat in games, clocks (blitz, standard,
+  daily), rated matches with FIBS-style ratings, a ladder and matchmaking. Turn reminders by web
+  push (`server/push.mjs`, RFC 8291/8292 with node:crypto only).
+- **Accounts** (`#/account`): passkeys (WebAuthn, `server/passkeys.mjs`), PIN or password,
+  download your data, delete your account. Privacy notice at `/privacy.html`.
 
 ## How it fits together
 
@@ -160,6 +184,12 @@ cd web && npm test
 ```
 
 With the engine running, `ENGINE_TEST=1 npm test` also runs the tests that call gnubg.
+
+The server has its own tests (accounts, passkeys, friend games, ratings, clocks, push):
+
+```
+cd web && npm run test:server
+```
 
 The move generator has also been checked against gnubg on 1,585 positions from
 random games. Both produced exactly the same set of legal moves every time.

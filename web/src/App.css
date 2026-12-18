@@ -623,3 +623,63 @@ a.btn { text-decoration: none; }
 .adminTable .num { text-align: right; font-variant-numeric: tabular-nums; }
 .engineCredit { margin: 14px 0 0; font-size: 0.78rem; color: var(--text-3); }
 .engineCredit a { color: inherit; }
+
+/* moving checkers and rolling dice (live games) */
+.slideIn { animation: slideIn 260ms cubic-bezier(0.25, 0.8, 0.3, 1) backwards; }
+@keyframes slideIn { from { transform: translate(var(--dx), var(--dy)); } }
+.slideIn.fadeOut { animation: slideIn 260ms cubic-bezier(0.25, 0.8, 0.3, 1) backwards, fadeAway 340ms linear both; }
+@keyframes fadeAway { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+.dieRoll { transform-box: fill-box; transform-origin: center; animation: dieRoll 380ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+@keyframes dieRoll {
+  0% { transform: translate(-60px, -18px) rotate(-200deg) scale(0.8); opacity: 0.2; }
+  70% { transform: translate(4px, 2px) rotate(12deg) scale(1.03); opacity: 1; }
+  100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slideIn, .dieRoll { animation: none; }
+}
+
+/* review: winning-chances graph */
+.winGraphCard { padding: 12px 14px; margin-top: 12px; }
+.winGraphHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+.winGraphNow { font-size: 13px; }
+.wgPlot { position: relative; height: 110px; cursor: pointer; }
+.wgPlot svg { width: 100%; height: 100%; display: block; }
+.wgAreaUp { fill: var(--accent-soft); }
+.wgAreaDown { fill: rgba(239, 93, 93, 0.12); }
+.wgMid { stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.wgCursor { stroke: var(--text-3); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.wgLine { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
+.wgMarks { position: absolute; inset: 0; pointer-events: none; }
+.wgMark { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; border: 2px solid var(--surface); }
+.wgMark.inaccuracy { background: var(--l-inaccuracy); }
+.wgMark.mistake { background: var(--l-mistake); }
+.wgMark.blunder { background: var(--l-blunder); }
+.wgMark.now { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; background: var(--text); }
+
+/* your mistakes as puzzles */
+.mineList { display: flex; flex-direction: column; }
+.mineRow { display: grid; grid-template-columns: 96px 1fr auto; gap: 12px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--border); color: inherit; text-decoration: none; }
+.mineRow:last-child { border-bottom: 0; }
+.mineRow:hover { background: var(--surface-2); }
+.mineRow .badge { justify-self: start; }
+.mineWhat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mineWhat strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.personaAbout { margin: 8px 0 0; font-size: 14px; max-width: 640px; }
+/* card headings inside cards that already have their own padding */
+.friendsCard > .cardHead, .ladderCard > .cardHead, .verdict > .cardHead, .shareCard > .cardHead, .analysisSetup > .cardHead, .coachCard > .cardHead { padding: 0 0 10px; }
+.userLink { display: flex; align-items: center; gap: 8px; text-decoration: none; border-radius: 999px; padding: 2px 8px 2px 2px; }
+.userLink:hover { background: var(--surface-2, rgba(255,255,255,0.05)); }
+.userLink:hover .userName { color: var(--text); }
+.passkeyBtn { margin-top: -4px; }
+.authSwitch a { color: var(--text-3); }
+.engineStatus.local { color: var(--warn, #e9b949); border-color: rgba(233, 185, 73, 0.35); }
+.engineStatus.local .dot { background: var(--warn, #e9b949); box-shadow: 0 0 0 3px rgba(233, 185, 73, 0.18); }
+/* phones: friend games have a chat and longer match details; keep everything inside the screen */
+@media (max-width: 720px) {
+  .play:not(.puzzlePage):not(.lessonPage) .sidebar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .play:not(.puzzlePage):not(.lessonPage) .sidebar > .chatCard { grid-column: 1 / -1; }
+  .matchInfo { flex-wrap: wrap; gap: 4px 12px; }
+  .play .playerMeta { overflow-wrap: anywhere; }
+}
+@media (max-width: 480px) { .signOutBtn { display: none; } }

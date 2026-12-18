@@ -61,6 +61,8 @@ export interface GameReview {
   decisions: ReviewedDecision[]
   /** Per player: decisions judged, total equity lost, and a count per label. */
   summary: [PlayerSummary, PlayerSummary]
+  /** Checked by the offline engine (no signal), so rougher; Monty checks it again later. */
+  offline?: boolean
 }
 
 export interface PlayerSummary {
@@ -250,6 +252,20 @@ export async function reviewGame(
 ): Promise<GameReview> {
   const total = decisionCount(game)
   const decisions: ReviewedDecision[] = []
+  let offline = false
+  const inner = engine
+  engine = {
+    moves: async (ctx, dice) => {
+      const r = await inner.moves(ctx, dice)
+      if (r.some((m) => m.offline)) offline = true
+      return r
+    },
+    cube: async (ctx) => {
+      const r = await inner.cube(ctx)
+      if (r.offline) offline = true
+      return r
+    },
+  }
   let done = 0
   for (let i = 0; i < game.log.length; i++) {
     const e = game.log[i]
@@ -271,5 +287,5 @@ export async function reviewGame(
     s.totalLoss += d.loss
     s.counts[d.label]++
   }
-  return { game: game.number, decisions, summary }
+  return { game: game.number, decisions, summary, ...(offline ? { offline: true } : {}) }
 }

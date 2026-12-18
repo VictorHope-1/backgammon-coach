@@ -1,6 +1,7 @@
 // Puzzle progress: your puzzle rating (Elo-style, like chess.com), streaks and every
 // attempt. Kept in localStorage; when signed in to the hosted app it is also saved
 // on the server (/api/puzzles), so it follows you between your phone and laptop.
+import { apiFetch } from '../platform'
 import { useSyncExternalStore } from 'react'
 import type { Puzzle } from './library'
 
@@ -24,6 +25,17 @@ export interface Progress {
   /** Most recent attempts, newest first. */
   recent: Attempt[]
   updatedAt: number
+  /** Your own mistakes replayed as puzzles (puzzles/mine.ts), by puzzle id. */
+  mine?: Record<string, MineAttempt>
+  /** Rating after each rated attempt: [time, rating], oldest first (the last 500). */
+  ratingLog?: [number, number][]
+}
+
+export interface MineAttempt {
+  /** Found Monty's answer at least once. */
+  solved: boolean
+  tries: number
+  at: number
 }
 
 const START_RATING = 1200
@@ -61,9 +73,8 @@ function schedulePush() {
   if (!account) return
   if (pushTimer) clearTimeout(pushTimer)
   pushTimer = setTimeout(() => {
-    fetch('/api/puzzles', {
+    apiFetch('/api/puzzles', {
       method: 'PUT',
-      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(state),
     }).catch(() => {}) // sent again with the next attempt
@@ -76,7 +87,7 @@ export async function setPuzzleAccount(username: string | null) {
   write(read(), false)
   if (!account) return
   try {
-    const r = await fetch('/api/puzzles', { credentials: 'same-origin' })
+    const r = await apiFetch('/api/puzzles')
     if (!r.ok) return
     const server = (await r.json()) as Progress | null
     // keep whichever copy has seen more recent activity
@@ -130,8 +141,33 @@ export function recordAttempt(p: Puzzle, ok: boolean, rated: boolean, answer?: s
     first: firstTime ? { ...s.first, [p.id]: attempt } : s.first,
     recent: [attempt, ...s.recent].slice(0, 100),
     updatedAt: at,
+    ratingLog: isRated ? [...ratingHistory(s), [at, s.rating + delta] as [number, number]].slice(-500) : s.ratingLog,
   })
   return delta
+}
+
+/**
+ * Your puzzle rating over time. Older progress didn't keep a log, so the start of it is
+ * worked out backwards from your recent attempts.
+ */
+export function ratingHistory(p: Progress = state): [number, number][] {
+  if (p.ratingLog?.length) return p.ratingLog
+  const out: [number, number][] = []
+  let r = p.rating
+  for (const a of p.recent) {
+    if (!a.delta) continue
+    out.push([a.at, r])
+    r -= a.delta
+  }
+  return out.reverse()
+}
+
+/** Record a try at one of your own mistakes. Not rated. */
+export function recordMistake(id: string, ok: boolean) {
+  const s = state
+  const was = s.mine?.[id]
+  const at = Date.now()
+  write({ ...s, mine: { ...s.mine, [id]: { solved: !!was?.solved || ok, tries: (was?.tries ?? 0) + 1, at } }, updatedAt: at })
 }
 
 export function resetProgress() {

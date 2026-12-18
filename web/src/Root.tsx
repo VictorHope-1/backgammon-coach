@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import App from './App'
 import { checkAuth, signOut, type AuthState } from './account'
+import AccountPage from './components/AccountPage'
 import { SignIn } from './components/SignIn'
 import { AccountContext } from './components/ui'
 import { pullHistory, setAccount } from './history'
@@ -10,6 +11,9 @@ import Puzzles from './puzzles/Puzzles'
 import { getProgress, setPuzzleAccount } from './puzzles/progress'
 import Learn, { Welcome } from './learn/Learn'
 import Admin from './components/Admin'
+import Progress from './progress/Progress'
+import Analysis from './analysis/Analysis'
+import Friends from './friends/Friends'
 import FriendGame from './friends/FriendGame'
 import JoinGame from './friends/JoinGame'
 import { decide, getLearn, setLearnAccount, useLearn } from './learn/progress'
@@ -67,14 +71,28 @@ export default function Root() {
   }
   return (
     <AccountContext.Provider value={{ user, admin, onSignOut }}>
-      {route.page === 'play' || ((route.page === 'friend' || route.page === 'join') && !user) ? (
+      {route.page === 'play' || ((route.page === 'friend' || route.page === 'join' || route.page === 'friends') && !user) ? (
         <App key={user ?? 'local'} user={user} />
       ) : route.page === 'friend' && user ? (
         <FriendGame key={route.id} id={route.id} />
       ) : route.page === 'join' && user ? (
         <JoinGame code={route.code} />
+      ) : route.page === 'account' && user ? (
+        <AccountPage
+          onDeleted={async () => {
+            location.hash = '#/'
+            setReady(false)
+            setAuth(await checkAuth())
+          }}
+        />
       ) : route.page === 'admin' ? (
         <Admin />
+      ) : route.page === 'progress' ? (
+        <Progress />
+      ) : route.page === 'friends' && user ? (
+        <Friends />
+      ) : route.page === 'analyse' ? (
+        <Analysis key={route.code ?? ""} code={route.code} />
       ) : route.page === 'learn' || route.page === 'lesson' ? (
         <Learn route={route} />
       ) : (

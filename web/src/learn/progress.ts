@@ -1,6 +1,7 @@
 // Learning-path progress: which lessons are done, and whether the player has
 // chosen to learn or skip (so the welcome only shows once per account). Saved in
 // the browser and, when signed in, on the server.
+import { apiFetch } from '../platform'
 import { useSyncExternalStore } from 'react'
 
 export interface LearnProgress {
@@ -37,9 +38,8 @@ function write(p: LearnProgress, push = true) {
   }
   listeners.forEach((l) => l())
   if (push && account) {
-    fetch('/api/learn', {
+    apiFetch('/api/learn', {
       method: 'PUT',
-      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(p),
     }).catch(() => {})
@@ -52,7 +52,7 @@ export async function setLearnAccount(username: string | null) {
   write(read(), false)
   if (!account) return
   try {
-    const r = await fetch('/api/learn', { credentials: 'same-origin' })
+    const r = await apiFetch('/api/learn')
     if (!r.ok) return
     const server = (await r.json()) as LearnProgress | null
     if (server && server.updatedAt > state.updatedAt) write({ ...fresh(), ...server }, false)

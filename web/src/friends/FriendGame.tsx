@@ -8,12 +8,14 @@ import { Review } from '../components/Review'
 import { Alert, AppBar, Icon, useConfirm } from '../components/ui'
 import { engineHealthy } from '../engine'
 import { canDouble, type MatchState } from '../game/match'
-import { matchFor, needsAction, type OnlineAction, type OnlineGameView } from '../game/online'
+import { matchFor, needsAction, timeLeft, type Clock, type OnlineAction, type OnlineGameView } from '../game/online'
 import { pipCount, stepsToText } from '../game/rules'
 import { recordMatch } from '../history'
 import { navigate } from '../nav'
 import { useMoveInput } from '../useMoveInput'
-import { ApiError, cancelInvite, eventsUrl, getFriendGame, sendAction } from './api'
+import { ApiError, cancelInvite, declineGame, eventsUrl, getFriendGame, sendAction, sendChat, startRematch } from './api'
+import { Chat } from './Chat'
+import { clockName } from './MatchOptions'
 import { InvitePanel } from './InvitePanel'
 
 const NO_MOVE_PAUSE_MS = 1500
@@ -29,12 +31,16 @@ export default function FriendGame({ id }: { id: string }) {
   const [dialog, ask] = useConfirm()
   const landscape = useLandscapePhone()
   const versionRef = useRef(-1)
+  // server time minus this device's time, so the clock doesn't depend on the phone's clock
+  const offset = useRef(0)
 
   const accept = (v: OnlineGameView) => {
     if (v.version < versionRef.current) return
     versionRef.current = v.version
+    if (v.now) offset.current = v.now - Date.now()
     setView(v)
   }
+  const now = useNow(!!view?.clock && view.clock.running !== null) + offset.current
 
   useEffect(() => {
     engineHealthy().then(setEngineOk)
@@ -112,6 +118,9 @@ export default function FriendGame({ id }: { id: string }) {
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noMoves, version])
+
+  // clocks are kept by seat; this screen shows you as player 0
+  const clockFor = (p: 0 | 1) => (view?.clock ? clockText(view.clock, p === 0 ? seat : seat === 0 ? 1 : 0, now) : '')
 
   if (gone)
     return (
@@ -205,6 +214,25 @@ export default function FriendGame({ id }: { id: string }) {
           Roll to start
         </button>
       )}
+      {view.version === 0 && g.number === 1 && g.phase === 'opening' && (
+        <button
+          className="btn ghost sm"
+          disabled={busy}
+          onClick={async () => {
+            const ok = await ask({
+              title: seat === 1 ? `Turn down ${opponentName}'s challenge?` : 'Take back this challenge?',
+              body: "The match is cancelled and nothing counts.",
+              confirmText: seat === 1 ? 'Decline' : 'Take it back',
+              danger: true,
+            })
+            if (!ok) return
+            await declineGame(view.id).catch(() => {})
+            navigate({ page: 'play' })
+          }}
+        >
+          {seat === 1 ? 'Decline the challenge' : 'Cancel the match'}
+        </button>
+      )}
       {g.phase === 'preRoll' && g.turn === 0 && (
         <div className="btnRow">
           <button className="btn primary lg" disabled={busy} onClick={() => act({ type: 'roll' })}>
@@ -251,9 +279,37 @@ export default function FriendGame({ id }: { id: string }) {
           </button>
         </div>
       )}
+      {(g.phase === 'matchOver' || abandoned) && view.ratingChange && view.rated && (
+        <div className="ratingResult">
+          Rating {view.ratingChange[seat] >= 0 ? '+' : '−'}
+          {Math.abs(view.ratingChange[seat]).toFixed(1)}
+        </div>
+      )}
       {(g.phase === 'matchOver' || abandoned) && (
         <>
-          <a className="btn primary lg block" href="#/">
+          {view.rematchId ? (
+            <a className="btn primary lg block" href={`#/friend/${view.rematchId}`}>
+              <Icon name="play" /> Go to the rematch
+            </a>
+          ) : (
+            <button
+              className="btn primary lg block"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  const { id: next } = await startRematch(view.id)
+                  navigate({ page: 'friend', id: next })
+                } catch (e) {
+                  setError((e as Error).message)
+                  setBusy(false)
+                }
+              }}
+            >
+              <Icon name="play" /> Rematch
+            </button>
+          )}
+          <a className="btn secondary lg block" href="#/">
             Back to Play
           </a>
           {finishedGames.length > 0 && (
@@ -298,6 +354,7 @@ export default function FriendGame({ id }: { id: string }) {
       onSource={onSource}
       onTarget={onTarget}
       wide={wide}
+      animate
       names={['YOU', opponentName.length > 9 ? opponentName.slice(0, 8) + '…' : opponentName]}
     />
   )
@@ -346,6 +403,7 @@ export default function FriendGame({ id }: { id: string }) {
             player={1}
             name={opponentName}
             meta={`${pipCount(shownPos[1])} pips${opponentHere ? '' : ' · not here right now'}`}
+            clock={clockFor(1)}
             score={match.score[1]}
             active={live && g.turn === 1}
           />
@@ -360,14 +418,24 @@ export default function FriendGame({ id }: { id: string }) {
             {actions}
           </div>
 
-          <PlayerCard player={0} name="You" meta={`${pipCount(shownPos[0])} pips`} score={match.score[0]} active={live && g.turn === 0} />
+          <PlayerCard player={0} name="You" meta={`${pipCount(shownPos[0])} pips`} score={match.score[0]} active={live && g.turn === 0} clock={clockFor(0)} />
 
           <div className="card matchInfo">
             <span>
               <strong>{match.length}-point match</strong> · first to {match.length} · vs {opponentName}
+              {view.rated && <span className="rated"> · rated</span>}
+              {view.clock && <> · {clockName(view.clock.control)} clock</>}
             </span>
             <span>Cube {g.cube.value === 1 ? 'centred' : `${g.cube.value} · ${g.cube.owner === 0 ? 'yours' : opponentName + "'s"}`}</span>
           </div>
+
+          <Chat
+            messages={(view.chat ?? []).map((c) => ({ ...c, seat: c.seat === seat ? 0 : 1 }))}
+            names={['You', opponentName]}
+            onSend={async (t) => {
+              accept(await sendChat(view.id, t))
+            }}
+          />
 
           {canAbandon && (
             <div className="sidebarFooter">
@@ -383,7 +451,7 @@ export default function FriendGame({ id }: { id: string }) {
   )
 }
 
-function PlayerCard({ player, name, meta, score, active }: { player: 0 | 1; name: string; meta: string; score: number; active: boolean }) {
+function PlayerCard({ player, name, meta, score, active, clock }: { player: 0 | 1; name: string; meta: string; score: number; active: boolean; clock?: string }) {
   return (
     <div className={`card player${active ? ' active' : ''}`}>
       <div className={`avatar p${player}`} />
@@ -392,7 +460,15 @@ function PlayerCard({ player, name, meta, score, active }: { player: 0 | 1; name
           {name}
           {active && <span className="badge dot won">To play</span>}
         </div>
-        <div className="playerMeta">{meta}</div>
+        <div className="playerMeta">
+          {meta}
+          {clock && (
+            <>
+              {' · '}
+              <span className={`clockText${clock.startsWith('0:') && active ? ' low' : ''}`}>{clock}</span>
+            </>
+          )}
+        </div>
       </div>
       <div className="playerScore" title="Match score">
         {score}
@@ -401,12 +477,40 @@ function PlayerCard({ player, name, meta, score, active }: { player: 0 | 1; name
   )
 }
 
+/** Re-render every half second while a clock is running. */
+function useNow(running: boolean): number {
+  const [t, setT] = useState(() => Date.now())
+  useEffect(() => {
+    if (!running) return
+    const i = setInterval(() => setT(Date.now()), 500)
+    return () => clearInterval(i)
+  }, [running])
+  return running ? t : Date.now()
+}
+
+function fmt(ms: number): string {
+  const s = Math.ceil(ms / 1000)
+  if (s >= 3600) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+/** "1:42", with the free time left this turn while it's running: "1:42 +6s". Daily clocks show the time left for the move. */
+function clockText(c: Clock, seat: 0 | 1, now: number): string {
+  const t = timeLeft(c, seat, now)
+  if (c.control === 'daily') return c.running === seat ? `${fmt(t.delay)} to move` : 'a day a move'
+  return c.running === seat && t.delay > 0 ? `${fmt(t.reserve)} +${Math.ceil(t.delay / 1000)}s` : fmt(t.reserve)
+}
+
 function statusText(m: MatchState, opp: string, v: OnlineGameView): [string, string] {
   const g = m.game
   const score = `Final score ${m.score[0]}–${m.score[1]}.`
+  if (m.timedOut !== undefined) return m.timedOut === 0 ? ['You ran out of time', `${opp} wins the match.`] : [`${opp} ran out of time`, 'You win the match.']
   if (v.abandonedBy !== undefined)
     return [v.abandonedBy === v.seat ? 'You abandoned the match' : `${opp} abandoned the match`, 'You can still review the games.']
-  if (g.phase === 'matchOver') return m.winner === 0 ? ['You won the match!', score] : [`${opp} won the match`, score]
+  if (g.phase === 'matchOver') {
+    const again = v.rematchId ? ` A rematch is ready.` : ''
+    return m.winner === 0 ? ['You won the match!', score + again] : [`${opp} won the match`, score + again]
+  }
   if (g.phase === 'gameOver' && g.result) {
     const who = g.result.winner === 0 ? 'You win' : `${opp} wins`
     const how = g.result.dropped ? 'Double passed.' : g.result.kind === 3 ? 'Backgammon.' : g.result.kind === 2 ? 'Gammon.' : ''

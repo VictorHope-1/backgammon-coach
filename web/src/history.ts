@@ -2,6 +2,7 @@
 // review is saved once it has been run, so reopening a past review doesn't need the
 // engine. It lives in the browser's localStorage; when signed in to the hosted app,
 // each change is also sent to the server, and the server's copy is loaded at sign-in.
+import { apiFetch } from './platform'
 import type { GameState, MatchState } from './game/match'
 import type { BotLevel } from './levels'
 import { combineSummaries, type GameReview, type PlayerSummary } from './game/review'
@@ -20,7 +21,7 @@ export function setAccount(username: string | null) {
 /** Replace the local copy with the server's history for the signed-in player. */
 export async function pullHistory() {
   if (!account) return
-  const r = await fetch('/api/history', { credentials: 'same-origin' })
+  const r = await apiFetch('/api/history')
   if (!r.ok) throw new Error(`history ${r.status}`)
   const list = (await r.json()) as HistoryGame[]
   list.sort((a, b) => a.savedAt - b.savedAt || a.number - b.number)
@@ -30,9 +31,8 @@ export async function pullHistory() {
 function pushGames(games: HistoryGame[]) {
   if (!account) return
   for (const g of games) {
-    fetch(`/api/history/games/${encodeURIComponent(g.id)}`, {
+    apiFetch(`/api/history/games/${encodeURIComponent(g.id)}`, {
       method: 'PUT',
-      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(g),
     }).catch(() => {}) // the local copy keeps it; it's sent again the next time the game changes
@@ -47,12 +47,16 @@ export interface HistoryGame {
   botLevel?: BotLevel
   /** The friend the match was played against; missing for games against gnubg. */
   opponent?: string
+  /** Monty's character, when the match was against one (personas.ts). */
+  persona?: string
   number: number
   savedAt: number
   /** Match score after this game. */
   score: [number, number]
   /** Set when the match was abandoned during this game. */
   abandoned?: boolean
+  /** Set on the last game when a player ran out of time (friend games with a clock). */
+  timedOut?: 0 | 1
   game: GameState
   review?: GameReview
 }
@@ -114,9 +118,14 @@ export function recordMatch(m: MatchState) {
         existing.abandoned = abandoned
         changed.add(existing)
       }
+      const timedOut = game.number === lastNumber ? m.timedOut : undefined
+      if (existing.timedOut !== timedOut) {
+        existing.timedOut = timedOut
+        changed.add(existing)
+      }
       continue
     }
-    const h: HistoryGame = { id, matchId, matchLength: m.length, botLevel: m.level, opponent: m.opponent, number: game.number, savedAt: Date.now(), score: m.score, abandoned, game }
+    const h: HistoryGame = { id, matchId, matchLength: m.length, botLevel: m.level, opponent: m.opponent, persona: m.persona, number: game.number, savedAt: Date.now(), score: m.score, abandoned, timedOut: game.number === lastNumber ? m.timedOut : undefined, game }
     list.push(h)
     changed.add(h)
   }
@@ -144,11 +153,14 @@ export interface HistoryMatch {
   matchLength: number
   botLevel?: BotLevel
   opponent?: string
+  persona?: string
   startedAt: number
   games: HistoryGame[]
   /** Final score as far as it got. */
   score: [number, number]
   abandoned: boolean
+  /** Who ran out of time, if anyone. */
+  timedOut?: 0 | 1
   /** Summary per player over the games that have been reviewed. */
   reviewed: number
   summary: [PlayerSummary, PlayerSummary]
@@ -168,10 +180,12 @@ export function historyByMatch(list = loadHistory()): HistoryMatch[] {
       matchLength: last.matchLength,
       botLevel: last.botLevel,
       opponent: last.opponent,
+      persona: last.persona,
       startedAt: games[0].savedAt,
       games,
       score: last.score,
       abandoned: games.some((x) => x.abandoned),
+      timedOut: last.timedOut,
       reviewed: reviews.length,
       summary: [combineSummaries(reviews.map((r) => r.summary[0])), combineSummaries(reviews.map((r) => r.summary[1]))],
     })
@@ -181,5 +195,5 @@ export function historyByMatch(list = loadHistory()): HistoryMatch[] {
 
 export function deleteMatch(matchId: string) {
   store(loadHistory().filter((h) => h.matchId !== matchId))
-  if (account) fetch(`/api/history/matches/${encodeURIComponent(matchId)}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {})
+  if (account) apiFetch(`/api/history/matches/${encodeURIComponent(matchId)}`, { method: 'DELETE' }).catch(() => {})
 }
