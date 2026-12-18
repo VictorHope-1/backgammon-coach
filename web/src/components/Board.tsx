@@ -43,6 +43,8 @@ interface Props {
   names?: [string, string]
   /** Slide moved checkers into place and play sounds (live games only). */
   animate?: boolean
+  /** Setting up a position: every point (1-24), the bar (25) and the tray (0) can be tapped. */
+  onPointClick?: (n: number) => void
 }
 
 /**
@@ -347,6 +349,17 @@ export function Board(p: Props) {
           const x = (p.diceOwner === 0 ? RIGHT : LEFT) + (360 - span) / 2 + k * 70
           return <Die key={`${k}-${rolled}`} x={x} y={352} value={v} used={!!p.usedFlags[k]} owner={p.diceOwner ?? 0} roll={!!p.animate} />
         })}
+      {/* setting up a position: tap anywhere */}
+      {p.onPointClick && (
+        <g className="editAreas">
+          {Array.from({ length: 24 }, (_, i) => i + 1).map((n) => (
+            <rect key={`e${n}`} x={pointX(n)} y={isTop(n) ? TOP : BOTTOM - 360} width={W} height={360} className="hit editHit" data-point={n} onClick={() => p.onPointClick!(n)} />
+          ))}
+          <rect x={BAR_X + 4} y={TOP} width={52} height={720} className="hit editHit" data-point={25} onClick={() => p.onPointClick!(25)} />
+          <rect x={TRAY_X + 8} y={TOP} width={88} height={720} className="hit editHit" data-point={0} onClick={() => p.onPointClick!(0)} />
+        </g>
+      )}
+
     </svg>
   )
 }

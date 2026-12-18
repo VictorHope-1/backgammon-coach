@@ -8,6 +8,8 @@ import type { Player } from '../game/rules'
 import { Board } from './Board'
 import { WinGraph } from './WinGraph'
 import { mistakeId } from '../puzzles/mine'
+import { shareCode } from '../analysis/codes'
+import { other } from '../game/rules'
 import { href } from '../nav'
 import { Alert, AppBar, Icon } from './ui'
 
@@ -273,6 +275,9 @@ export function Review({ game, matchLength, historyId, subtitle, engineOk = null
                 ))}
               </ul>
             )}
+            <a className="btn ghost sm" href={href({ page: 'analyse', code: analysisCode(d, matchLength) })}>
+              <Icon name="chart" /> Open in the analysis board
+            </a>
             {historyId && d.player === 0 && d.label !== 'forced' && d.loss >= 0.08 && (
               <a className="btn secondary sm" href={href({ page: 'mine', id: mistakeId(historyId, d.index) })}>
                 <Icon name="puzzle" /> Try this position again as a puzzle
@@ -386,6 +391,21 @@ export function AccuracyBadge({ s }: { s: PlayerSummary }) {
       <span className="accNum">{accuracy(s).toFixed(1)}</span> accuracy · {ratingName(pr)}
     </span>
   )
+}
+
+/** The decision as an analysis-board code, with whoever was deciding (the doubler, for a take) on roll. */
+function analysisCode(d: ReviewedDecision, length: number): string {
+  const onRoll = d.kind === 'response' ? other(d.player) : d.player
+  const flip = onRoll === 1
+  const owner = d.cube.owner === -1 ? -1 : flip ? other(d.cube.owner) : d.cube.owner
+  return shareCode({
+    pos: flip ? [d.position[1], d.position[0]] : d.position,
+    dice: d.kind === 'move' ? (d.dice ?? null) : null,
+    cube: { value: d.cube.value, owner },
+    length,
+    score: flip ? [d.score[1], d.score[0]] : d.score,
+    crawford: false,
+  })
 }
 
 function diceText(d: ReviewedDecision) {

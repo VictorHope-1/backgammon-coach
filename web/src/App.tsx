@@ -822,6 +822,14 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
 
         <aside className="hubSide">
         <PuzzlePromo />
+        <section className="card dailyCard">
+          <div className="eyebrow">Analysis board</div>
+          <div className="dailyTitle">Ask Monty about any position</div>
+          <div className="muted">Set up a position, or paste a Position ID or XGID, and see the best move or the right cube decision. You can send a link to a friend.</div>
+          <a className="btn secondary block" href="#/analyse">
+            <Icon name="chart" /> Open the analysis board
+          </a>
+        </section>
         <section className="card howItWorks">
           <div className="eyebrow">How it works</div>
           <ol>

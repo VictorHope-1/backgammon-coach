@@ -11,6 +11,7 @@ import { getProgress, setPuzzleAccount } from './puzzles/progress'
 import Learn, { Welcome } from './learn/Learn'
 import Admin from './components/Admin'
 import Progress from './progress/Progress'
+import Analysis from './analysis/Analysis'
 import FriendGame from './friends/FriendGame'
 import JoinGame from './friends/JoinGame'
 import { decide, getLearn, setLearnAccount, useLearn } from './learn/progress'
@@ -78,6 +79,8 @@ export default function Root() {
         <Admin />
       ) : route.page === 'progress' ? (
         <Progress />
+      ) : route.page === 'analyse' ? (
+        <Analysis key={route.code ?? ""} code={route.code} />
       ) : route.page === 'learn' || route.page === 'lesson' ? (
         <Learn route={route} />
       ) : (

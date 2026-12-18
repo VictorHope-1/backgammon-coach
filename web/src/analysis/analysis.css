@@ -1,0 +1,26 @@
+.analysisPage .sidebar { gap: 12px; }
+.editingBoard { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 12px; }
+.editHit { cursor: copy; }
+.editHit:hover { fill: rgba(255, 255, 255, 0.06); }
+.editTools { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.editTools .segmented button { display: inline-flex; align-items: center; gap: 6px; }
+.chip { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1px solid var(--border-strong); }
+.chip.p0 { background: #ece5d6; }
+.chip.p1 { background: #25292f; }
+.btnRow.tight { gap: 4px; }
+.editHelp { font-size: 13px; margin: 8px 2px 0; }
+.analysisSetup { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.setupGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.setupGrid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; }
+.setupGrid label.check { flex-direction: row; align-items: center; text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--text-2); }
+.setupGrid .pair { display: flex; gap: 6px; }
+.setupGrid select { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: var(--text); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); height: 36px; padding: 0 8px; text-transform: none; letter-spacing: 0; }
+.setupPips { font-size: 13px; }
+.alts.pickable tbody tr { cursor: pointer; }
+.alts.pickable tbody tr:hover { background: var(--surface-2); }
+.shareCard { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
+.codes { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: 12px; }
+.codes dt { color: var(--text-3); }
+.codes dd { margin: 0; word-break: break-all; user-select: all; }
+.shareCard .joinRow { display: flex; gap: 8px; }
+.shareCard .joinRow input { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: var(--text); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--radius); height: 40px; padding: 0 12px; }
