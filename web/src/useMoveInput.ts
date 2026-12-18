@@ -24,17 +24,7 @@ export function useMoveInput(pos: Position | null, dice: Dice | null, active: bo
   const k = partial.length
   const nextSteps = matching.map((s) => s.steps[k]).filter(Boolean)
   const sources = new Set(nextSteps.map((s) => s.from))
-  // destinations for the selected checker: one die, or two dice with the same checker
-  const targetMap = new Map<number, Step[]>()
-  if (selected !== null) {
-    for (const s of matching) {
-      const a = s.steps[k]
-      if (!a || a.from !== selected) continue
-      if (!targetMap.has(a.to)) targetMap.set(a.to, [a])
-      const b = s.steps[k + 1]
-      if (b && b.from === a.to && a.to !== 0 && !targetMap.has(b.to)) targetMap.set(b.to, [a, b])
-    }
-  }
+  const targetMap = selected === null ? new Map<number, Step[]>() : targetsFor(matching, k, selected)
   const complete = active && k === fullLength
   const noMoves = active && fullLength === 0
 
@@ -85,4 +75,25 @@ export function useMoveInput(pos: Position | null, dice: Dice | null, active: bo
     onTarget,
     reset,
   }
+}
+
+/**
+ * Where the selected checker can go next, and the steps that take it there: one
+ * die, or two dice with the same checker. Single moves win, so a point (or bearing
+ * off) reachable with one die never uses up two: 3/off with a 4 leaves the 1 for
+ * another checker.
+ */
+export function targetsFor(matching: Play[], k: number, selected: number): Map<number, Step[]> {
+  const targets = new Map<number, Step[]>()
+  for (const s of matching) {
+    const a = s.steps[k]
+    if (a && a.from === selected && !targets.has(a.to)) targets.set(a.to, [a])
+  }
+  for (const s of matching) {
+    const a = s.steps[k]
+    const b = s.steps[k + 1]
+    if (!a || a.from !== selected || !b || b.from !== a.to || a.to === 0) continue
+    if (!targets.has(b.to)) targets.set(b.to, [a, b])
+  }
+  return targets
 }
