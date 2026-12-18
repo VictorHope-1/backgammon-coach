@@ -15,7 +15,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY engine/server.py engine/server.py
-COPY server/server.mjs server/server.mjs
+COPY server/*.mjs server/
 # the game rules, shared with the web app; the server runs them for friend games
 COPY web/package.json web/package.json
 COPY web/src/game/rules.ts web/src/game/match.ts web/src/game/online.ts web/src/game/

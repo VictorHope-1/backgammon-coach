@@ -668,3 +668,8 @@ a.btn { text-decoration: none; }
 .personaAbout { margin: 8px 0 0; font-size: 14px; max-width: 640px; }
 /* card headings inside cards that already have their own padding */
 .friendsCard > .cardHead, .ladderCard > .cardHead, .verdict > .cardHead, .shareCard > .cardHead, .analysisSetup > .cardHead, .coachCard > .cardHead { padding: 0 0 10px; }
+.userLink { display: flex; align-items: center; gap: 8px; text-decoration: none; border-radius: 999px; padding: 2px 8px 2px 2px; }
+.userLink:hover { background: var(--surface-2, rgba(255,255,255,0.05)); }
+.userLink:hover .userName { color: var(--text); }
+.passkeyBtn { margin-top: -4px; }
+.authSwitch a { color: var(--text-3); }

@@ -13,6 +13,7 @@ export type Route =
   | { page: 'puzzle'; id: string; rated: boolean }
   | { page: 'mine'; id?: string }
   | { page: 'admin' }
+  | { page: 'account' }
   | { page: 'progress' }
   | { page: 'friends' }
   | { page: 'analyse'; code?: string }
@@ -22,6 +23,7 @@ export type Route =
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean)
   if (parts[0] === 'admin') return { page: 'admin' }
+  if (parts[0] === 'account') return { page: 'account' }
   if (parts[0] === 'progress') return { page: 'progress' }
   if (parts[0] === 'friends') return { page: 'friends' }
   if (parts[0] === 'analyse') return { page: 'analyse', code: parts[1] ? decodeURIComponent(parts[1]) : undefined }
@@ -39,6 +41,7 @@ export function parseRoute(hash: string): Route {
 export function href(r: Route): string {
   if (r.page === 'play') return '#/'
   if (r.page === 'admin') return '#/admin'
+  if (r.page === 'account') return '#/account'
   if (r.page === 'progress') return '#/progress'
   if (r.page === 'friends') return '#/friends'
   if (r.page === 'analyse') return r.code ? `#/analyse/${encodeURIComponent(r.code)}` : '#/analyse'

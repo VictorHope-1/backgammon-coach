@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import App from './App'
 import { checkAuth, signOut, type AuthState } from './account'
+import AccountPage from './components/AccountPage'
 import { SignIn } from './components/SignIn'
 import { AccountContext } from './components/ui'
 import { pullHistory, setAccount } from './history'
@@ -76,6 +77,14 @@ export default function Root() {
         <FriendGame key={route.id} id={route.id} />
       ) : route.page === 'join' && user ? (
         <JoinGame code={route.code} />
+      ) : route.page === 'account' && user ? (
+        <AccountPage
+          onDeleted={async () => {
+            location.hash = '#/'
+            setReady(false)
+            setAuth(await checkAuth())
+          }}
+        />
       ) : route.page === 'admin' ? (
         <Admin />
       ) : route.page === 'progress' ? (

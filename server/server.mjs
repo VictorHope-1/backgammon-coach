@@ -18,6 +18,7 @@ import { extname, join, normalize, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
 import { createGzip } from 'node:zlib'
+import { finishRegistration, finishSignIn, isPasskeyError, newChallenge, originOf } from './passkeys.mjs'
 import { loadVapid, sendPush } from './push.mjs'
 
 const scrypt = promisify(scryptCb)
@@ -139,6 +140,21 @@ db.exec(`
     game_id TEXT
   );
 `)
+// how each account signs in: a 4-digit PIN (the old way) or a longer password
+addColumn('users', 'secret_kind', "TEXT NOT NULL DEFAULT 'pin'")
+db.exec(`
+  CREATE TABLE IF NOT EXISTS passkeys (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    public_key BLOB NOT NULL,
+    alg INTEGER NOT NULL,
+    sign_count INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_used INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS passkeys_user ON passkeys (user_id);
+`)
 db.exec(`
   CREATE TABLE IF NOT EXISTS push_subs (
     endpoint TEXT PRIMARY KEY,
@@ -163,7 +179,30 @@ const q = {
      ORDER BY users.created_at`,
   ),
   userByName: db.prepare('SELECT id, username, password_hash FROM users WHERE username = ?'),
-  addUser: db.prepare('INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)'),
+  addUser: db.prepare('INSERT INTO users (username, password_hash, created_at, secret_kind) VALUES (?, ?, ?, ?)'),
+  account: db.prepare('SELECT id, username, password_hash, secret_kind, created_at FROM users WHERE id = ?'),
+  setSecret: db.prepare('UPDATE users SET password_hash = ?, secret_kind = ? WHERE id = ?'),
+  dropOtherSessions: db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?'),
+  deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
+  passkeys: db.prepare('SELECT id, name, created_at AS created, last_used AS lastUsed FROM passkeys WHERE user_id = ? ORDER BY created_at'),
+  passkey: db.prepare('SELECT id, user_id, public_key, alg, sign_count FROM passkeys WHERE id = ?'),
+  addPasskey: db.prepare('INSERT INTO passkeys (id, user_id, public_key, alg, sign_count, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+  usePasskey: db.prepare('UPDATE passkeys SET sign_count = ?, last_used = ? WHERE id = ?'),
+  dropPasskey: db.prepare('DELETE FROM passkeys WHERE id = ? AND user_id = ?'),
+  exportGames: db.prepare('SELECT id, match_id AS matchId, data, updated_at AS updated FROM games WHERE user_id = ? ORDER BY updated_at'),
+  exportFriendGames: db.prepare(
+    `SELECT f.id AS id, f.state AS state, f.created_at AS created_at, f.updated_at AS updated_at,
+       h.username AS host, g.username AS guest
+     FROM friend_games f JOIN users h ON h.id = f.host_id LEFT JOIN users g ON g.id = f.guest_id
+     WHERE f.host_id = ? OR f.guest_id = ? ORDER BY f.created_at`,
+  ),
+  exportChat: db.prepare('SELECT game_id AS game, text, at FROM chat WHERE user_id = ? ORDER BY at'),
+  exportFriends: db.prepare(
+    'SELECT users.username AS friend, wins, losses, last_played AS lastPlayed FROM friends JOIN users ON users.id = friend_id WHERE user_id = ?',
+  ),
+  exportLearn: db.prepare('SELECT data FROM learn_progress WHERE user_id = ?'),
+  exportPuzzles: db.prepare('SELECT data FROM puzzle_progress WHERE user_id = ?'),
+  exportRating: db.prepare('SELECT rating, experience, rated_matches AS ratedMatches FROM users WHERE id = ?'),
   addSession: db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)'),
   session: db.prepare(
     'SELECT users.id AS id, users.username AS username FROM sessions JOIN users ON users.id = sessions.user_id WHERE token = ? AND expires_at > ?',
@@ -304,6 +343,10 @@ function noteFailure(ip) {
 // further 5 (30 min, 1 h, ...) up to a day. Kept in the database, so a restart or the
 // machine going to sleep doesn't reset it. A correct PIN clears it.
 const PIN = /^[0-9]{4}$/
+// ...or a password of at least 10 characters, for anyone who wants better than a PIN.
+const SECRET_RULE = 'Use exactly 4 numbers for a PIN, or at least 10 characters for a password.'
+const secretKind = (pw) =>
+  typeof pw !== 'string' ? null : PIN.test(pw) ? 'pin' : pw.length >= 10 && pw.length <= 200 ? 'password' : null
 const LOCK_EVERY = 5
 const LOCK_BASE_MS = 15 * 60_000
 const LOCK_MAX_MS = 24 * 3600_000
@@ -415,11 +458,10 @@ async function api(req, res, path) {
     if (typeof username !== 'string' || !/^[A-Za-z0-9_.-]{3,20}$/.test(username)) {
       return send(res, 400, { error: 'Pick a username of 3 to 20 letters, numbers, dots, dashes or underscores.' })
     }
-    if (typeof password !== 'string' || !PIN.test(password)) {
-      return send(res, 400, { error: 'Your PIN must be exactly 4 numbers.' })
-    }
+    const kind = secretKind(password)
+    if (!kind) return send(res, 400, { error: SECRET_RULE })
     if (q.userByName.get(username)) return send(res, 409, { error: 'That username is taken.' })
-    const r = q.addUser.run(username, await hashPassword(password), Date.now())
+    const r = q.addUser.run(username, await hashPassword(password), Date.now(), kind)
     startSession(res, Number(r.lastInsertRowid))
     return send(res, 200, { username })
   }
@@ -429,13 +471,13 @@ async function api(req, res, path) {
     if (tooManyFailures(ip)) return send(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' })
     const u = typeof username === 'string' ? q.userByName.get(username) : null
     const locked = u ? accountLockedFor(u.username) : 0
-    if (locked) return send(res, 429, { error: `Too many wrong PINs. This account is locked for ${waitText(locked)}.` })
+    if (locked) return send(res, 429, { error: `Too many wrong tries. This account is locked for ${waitText(locked)}.` })
     if (!u || typeof password !== 'string' || password.length > 200 || !(await checkPassword(password, u.password_hash))) {
       noteFailure(ip)
       if (u) noteWrongPin(u.username)
       const nowLocked = u ? accountLockedFor(u.username) : 0
       return send(res, nowLocked ? 429 : 401, {
-        error: nowLocked ? `Too many wrong PINs. This account is locked for ${waitText(nowLocked)}.` : 'Wrong username or PIN.',
+        error: nowLocked ? `Too many wrong tries. This account is locked for ${waitText(nowLocked)}.` : 'Wrong username, PIN or password.',
       })
     }
     q.clearLock.run(u.username)
@@ -450,11 +492,130 @@ async function api(req, res, path) {
     return send(res, 200, { ok: true })
   }
 
+  // ---------- passkeys: sign in ----------
+  if (path === '/api/passkey/login-options' && req.method === 'POST') {
+    const { rpId } = originOf(req, SECURE_COOKIES)
+    return send(res, 200, { challenge: newChallenge('login'), rpId })
+  }
+  if (path === '/api/passkey/login' && req.method === 'POST') {
+    if (tooManyFailures(ip)) return send(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' })
+    const body = await readJson(req)
+    const pk = typeof body.id === 'string' ? q.passkey.get(body.id) : null
+    if (!pk) {
+      noteFailure(ip)
+      return send(res, 401, { error: "That passkey isn't linked to an account here. Sign in with your PIN or password, then add it on your account page." })
+    }
+    try {
+      const count = finishSignIn(body, pk, originOf(req, SECURE_COOKIES))
+      q.usePasskey.run(count, Date.now(), pk.id)
+    } catch (e) {
+      if (!isPasskeyError(e)) throw e
+      noteFailure(ip)
+      return send(res, 401, { error: e.message })
+    }
+    const u = q.account.get(pk.user_id)
+    q.clearLock.run(u.username)
+    startSession(res, u.id)
+    return send(res, 200, { username: u.username })
+  }
+
   const user = currentUser(req)
   if (path === '/api/me' && req.method === 'GET') {
     return user ? send(res, 200, { username: user.username, admin: isAdmin(user) }) : send(res, 401, { error: 'not signed in' })
   }
   if (!user) return send(res, 401, { error: 'not signed in' })
+
+  // ---------- your account ----------
+  if (path === '/api/account' && req.method === 'GET') {
+    const u = q.account.get(user.id)
+    return send(res, 200, { username: u.username, joined: u.created_at, secret: u.secret_kind, passkeys: q.passkeys.all(user.id) })
+  }
+
+  // change your PIN, or switch to a password (or back)
+  if (path === '/api/account/secret' && req.method === 'POST') {
+    const { current, next } = await readJson(req)
+    const u = q.account.get(user.id)
+    const locked = accountLockedFor(u.username)
+    if (locked) return send(res, 429, { error: `Too many wrong tries. This account is locked for ${waitText(locked)}.` })
+    if (typeof current !== 'string' || current.length > 200 || !(await checkPassword(current, u.password_hash))) {
+      noteWrongPin(u.username)
+      return send(res, 403, { error: "Your current PIN or password isn't right." })
+    }
+    const kind = secretKind(next)
+    if (!kind) return send(res, 400, { error: SECRET_RULE })
+    q.setSecret.run(await hashPassword(next), kind, user.id)
+    // sign out everywhere else, in case the old one got out
+    q.dropOtherSessions.run(user.id, sessionToken(req))
+    return send(res, 200, { secret: kind })
+  }
+
+  if (path === '/api/passkey/register-options' && req.method === 'POST') {
+    const { rpId } = originOf(req, SECURE_COOKIES)
+    return send(res, 200, {
+      challenge: newChallenge('register', user.id),
+      rpId,
+      userId: Buffer.from(`gammonly-${user.id}`).toString('base64url'),
+      username: user.username,
+      exclude: q.passkeys.all(user.id).map((p) => p.id),
+    })
+  }
+  if (path === '/api/passkey/register' && req.method === 'POST') {
+    const body = await readJson(req)
+    let pk
+    try {
+      pk = finishRegistration(body, originOf(req, SECURE_COOKIES))
+    } catch (e) {
+      if (!isPasskeyError(e)) throw e
+      return send(res, 400, { error: e.message })
+    }
+    if (pk.userId !== user.id) return send(res, 403, { error: 'That passkey was started by a different account.' })
+    if (q.passkey.get(pk.id)) return send(res, 409, { error: "That passkey's already added." })
+    const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 40) : 'Passkey'
+    q.addPasskey.run(pk.id, user.id, pk.publicKey, pk.alg, pk.signCount, name, Date.now())
+    return send(res, 200, { passkeys: q.passkeys.all(user.id) })
+  }
+  const mk = /^\/api\/passkey\/([A-Za-z0-9_-]{1,1400})$/.exec(path)
+  if (mk && req.method === 'DELETE') {
+    q.dropPasskey.run(mk[1], user.id)
+    return send(res, 200, { passkeys: q.passkeys.all(user.id) })
+  }
+
+  // everything we hold about you, as one JSON file
+  if (path === '/api/account/export' && req.method === 'GET') {
+    const u = q.account.get(user.id)
+    const parse = (row) => (row ? JSON.parse(row.data) : null)
+    const data = {
+      exported: new Date().toISOString(),
+      account: { username: u.username, joined: new Date(u.created_at).toISOString(), signsInWith: u.secret_kind, ...q.exportRating.get(user.id) },
+      passkeys: q.passkeys.all(user.id).map((p) => ({ name: p.name, added: p.created, lastUsed: p.lastUsed })),
+      games: q.exportGames.all(user.id).map((g) => ({ ...g, data: JSON.parse(g.data) })),
+      friendGames: q.exportFriendGames.all(user.id, user.id).map((g) => ({
+        id: g.id, host: g.host, guest: g.guest, created: g.created_at, updated: g.updated_at, match: JSON.parse(g.state),
+      })),
+      chat: q.exportChat.all(user.id),
+      friends: q.exportFriends.all(user.id),
+      puzzles: parse(q.exportPuzzles.get(user.id)),
+      learn: parse(q.exportLearn.get(user.id)),
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Content-Disposition': `attachment; filename="gammonly-${u.username}.json"`,
+      'Cache-Control': 'no-store',
+    })
+    return res.end(JSON.stringify(data, null, 2))
+  }
+
+  // delete the account and everything tied to it (games against you go too)
+  if (path === '/api/account' && req.method === 'DELETE') {
+    const { confirm } = await readJson(req)
+    if (typeof confirm !== 'string' || confirm.toLowerCase() !== user.username.toLowerCase()) {
+      return send(res, 400, { error: 'Type your username to confirm.' })
+    }
+    q.deleteUser.run(user.id)
+    q.clearLock.run(user.username)
+    res.setHeader('Set-Cookie', cookie('bgc_session', '', 0))
+    return send(res, 200, { ok: true })
+  }
 
   // admin overview: every account, with a little activity. Never includes PINs.
   if (path === '/api/admin' && req.method === 'GET') {

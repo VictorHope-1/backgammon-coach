@@ -1,0 +1,13 @@
+.accountPage { display: flex; flex-direction: column; gap: 16px; max-width: 640px; margin: 0 auto; }
+.accountCard { padding: 20px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.accountCard h2 { font-size: 1.05rem; margin: 0; }
+.accountCard p { margin: 0; color: var(--text-2); line-height: 1.5; }
+.accountCard .alert { align-self: stretch; }
+.accountCard .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.passkeyList { align-self: stretch; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; }
+.passkeyRow { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; }
+.passkeyRow + .passkeyRow { border-top: 1px solid var(--border); }
+.passkeyRow span { display: flex; flex-direction: column; gap: 2px; }
+.passkeyRow small { color: var(--text-3); }
+.secretForm { align-self: stretch; display: flex; flex-direction: column; gap: 12px; }
+.dangerCard { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }

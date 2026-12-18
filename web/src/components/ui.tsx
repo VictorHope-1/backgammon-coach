@@ -55,7 +55,7 @@ export function AppBar({ engineOk, crumbs, actions }: { engineOk?: boolean | nul
 function MainNav() {
   const route = useRoute()
   const section =
-    route.page === 'admin'
+    route.page === 'admin' || route.page === 'account'
       ? 'admin'
       : route.page === 'play' || route.page === 'friend' || route.page === 'join' || route.page === 'analyse' || route.page === 'friends'
         ? 'play'
@@ -113,10 +113,12 @@ function UserMenu() {
   if (!user) return null
   return (
     <span className="userMenu">
-      <span className="userAvatar" aria-hidden="true">
-        {user.slice(0, 1).toUpperCase()}
-      </span>
-      <span className="userName">{user}</span>
+      <a className="userLink" href="#/account" title="Your account">
+        <span className="userAvatar" aria-hidden="true">
+          {user.slice(0, 1).toUpperCase()}
+        </span>
+        <span className="userName">{user}</span>
+      </a>
       {admin && (
         <a className="btn sm ghost" href="#/admin">
           Admin
