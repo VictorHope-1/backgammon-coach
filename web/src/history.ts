@@ -2,6 +2,7 @@
 // review is saved once it has been run, so reopening a past review doesn't need the
 // engine. It lives in the browser's localStorage; when signed in to the hosted app,
 // each change is also sent to the server, and the server's copy is loaded at sign-in.
+import { apiFetch } from './platform'
 import type { GameState, MatchState } from './game/match'
 import type { BotLevel } from './levels'
 import { combineSummaries, type GameReview, type PlayerSummary } from './game/review'
@@ -20,7 +21,7 @@ export function setAccount(username: string | null) {
 /** Replace the local copy with the server's history for the signed-in player. */
 export async function pullHistory() {
   if (!account) return
-  const r = await fetch('/api/history', { credentials: 'same-origin' })
+  const r = await apiFetch('/api/history')
   if (!r.ok) throw new Error(`history ${r.status}`)
   const list = (await r.json()) as HistoryGame[]
   list.sort((a, b) => a.savedAt - b.savedAt || a.number - b.number)
@@ -30,9 +31,8 @@ export async function pullHistory() {
 function pushGames(games: HistoryGame[]) {
   if (!account) return
   for (const g of games) {
-    fetch(`/api/history/games/${encodeURIComponent(g.id)}`, {
+    apiFetch(`/api/history/games/${encodeURIComponent(g.id)}`, {
       method: 'PUT',
-      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(g),
     }).catch(() => {}) // the local copy keeps it; it's sent again the next time the game changes
@@ -195,5 +195,5 @@ export function historyByMatch(list = loadHistory()): HistoryMatch[] {
 
 export function deleteMatch(matchId: string) {
   store(loadHistory().filter((h) => h.matchId !== matchId))
-  if (account) fetch(`/api/history/matches/${encodeURIComponent(matchId)}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {})
+  if (account) apiFetch(`/api/history/matches/${encodeURIComponent(matchId)}`, { method: 'DELETE' }).catch(() => {})
 }

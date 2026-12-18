@@ -1,5 +1,6 @@
 // Admin page (#/admin): how many accounts the hosted app has, and what each one has done.
 // Only usernames listed in the server's ADMIN_USERS setting can load it.
+import { apiFetch } from '../platform'
 import { useEffect, useState } from 'react'
 import { AppBar } from './ui'
 
@@ -22,7 +23,7 @@ export default function Admin() {
   const [state, setState] = useState<State>({ kind: 'loading' })
 
   useEffect(() => {
-    fetch('/api/admin', { credentials: 'same-origin' })
+    apiFetch('/api/admin')
       .then(async (r) => {
         if (r.status === 403) return setState({ kind: 'error', text: "This page is only for the app's admin." })
         if (!r.ok) return setState({ kind: 'error', text: `Couldn't load accounts (error ${r.status}).` })

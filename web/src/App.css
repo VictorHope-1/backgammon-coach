@@ -673,3 +673,5 @@ a.btn { text-decoration: none; }
 .userLink:hover .userName { color: var(--text); }
 .passkeyBtn { margin-top: -4px; }
 .authSwitch a { color: var(--text-3); }
+.engineStatus.local { color: var(--warn, #e9b949); border-color: rgba(233, 185, 73, 0.35); }
+.engineStatus.local .dot { background: var(--warn, #e9b949); box-shadow: 0 0 0 3px rgba(233, 185, 73, 0.18); }

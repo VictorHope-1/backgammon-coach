@@ -1,12 +1,13 @@
 // Accounts on the hosted app (server/server.mjs). Without that server (running
 // locally with `npm run dev`), the app works as before with no sign-in.
+import { apiFetch, isNativeApp, setAppToken } from './platform'
 
 const LAST_USER = 'bg-coach-last-user'
 
 export type AuthState = { mode: 'local' } | { mode: 'signedOut'; invite: boolean } | { mode: 'signedIn'; username: string; admin?: boolean }
 
 async function json<T>(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: T }> {
-  const r = await fetch(path, { credentials: 'same-origin', ...init })
+  const r = await apiFetch(path, init)
   const type = r.headers.get('content-type') ?? ''
   const data = (type.includes('application/json') ? await r.json() : {}) as T
   return { ok: r.ok, status: r.status, data }
@@ -33,12 +34,13 @@ export async function checkAuth(): Promise<AuthState> {
 }
 
 async function post(path: string, body: unknown): Promise<string> {
-  const r = await json<{ username?: string; error?: string }>(path, {
+  const r = await json<{ username?: string; error?: string; token?: string }>(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
   if (!r.ok || !r.data.username) throw new Error(r.data.error ?? `Something went wrong (${r.status}).`)
+  if (r.data.token) setAppToken(r.data.token)
   return r.data.username
 }
 
@@ -48,7 +50,8 @@ export const signUp = (username: string, password: string, invite: string, gameC
   post('/api/signup', { username, password, invite, gameCode })
 export async function signOut() {
   localStorage.removeItem(LAST_USER)
-  await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' })
+  await apiFetch('/api/logout', { method: 'POST' })
+  setAppToken(null)
 }
 
 // ---------- your account page ----------
@@ -82,6 +85,7 @@ export const changeSecret = (current: string, next: string) =>
 export async function deleteAccount(confirm: string) {
   await call('DELETE', '/api/account', { confirm })
   localStorage.removeItem(LAST_USER)
+  setAppToken(null)
   // the copies of their games and progress kept on this device too (keys end ":<username>")
   const mine = (k: string) => k.toLowerCase().endsWith(`:${confirm.toLowerCase()}`)
   for (const k of Object.keys(localStorage)) if (mine(k)) localStorage.removeItem(k)
@@ -103,7 +107,10 @@ const fromB64 = (s: string) => {
   return Uint8Array.from(bin, (c) => c.charCodeAt(0))
 }
 
+// Not in the phone apps: their pages come from the phone, not our site, and a
+// passkey belongs to a site.
 export const passkeysAvailable = () =>
+  !isNativeApp() &&
   typeof window !== 'undefined' && !!window.PublicKeyCredential && !!navigator.credentials && window.isSecureContext
 
 /** Why a passkey prompt failed, in words, or null if the player just closed it. */
@@ -184,11 +191,12 @@ export async function signInWithPasskey(): Promise<string | null> {
     return null
   }
   const r = cred.response as AuthenticatorAssertionResponse
-  const res = await call<{ username: string }>('POST', '/api/passkey/login', {
+  const res = await call<{ username: string; token?: string }>('POST', '/api/passkey/login', {
     id: cred.id,
     clientDataJSON: toB64(r.clientDataJSON),
     authenticatorData: toB64(r.authenticatorData),
     signature: toB64(r.signature),
   })
+  if (res.token) setAppToken(res.token)
   return res.username
 }

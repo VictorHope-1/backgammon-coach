@@ -310,10 +310,27 @@ function cookie(name, value, maxAgeSec) {
   return `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${SECURE_COOKIES ? '; Secure' : ''}`
 }
 
+// The website uses a cookie. The phone apps load the app from the device itself, so
+// they can't share the site's cookie: they keep the token and send it as a header
+// (or, for live game updates, where EventSource can't set headers, in the URL).
+const TOKEN = /^[A-Za-z0-9_-]{20,100}$/
 function sessionToken(req) {
   const m = /(?:^|;\s*)bgc_session=([A-Za-z0-9_-]+)/.exec(req.headers.cookie ?? '')
-  return m ? m[1] : null
+  if (m) return m[1]
+  const b = /^Bearer ([A-Za-z0-9_-]+)$/.exec(String(req.headers.authorization ?? ''))
+  if (b && TOKEN.test(b[1])) return b[1]
+  const url = new URL(req.url ?? '/', 'http://x')
+  const qs = url.searchParams.get('session')
+  if (qs && url.pathname.endsWith('/events') && TOKEN.test(qs)) return qs
+  return null
 }
+
+/** The phone apps ask for the session token in the reply. */
+const appClient = (req) => req.headers['x-gammonly-app'] === '1'
+const signedIn = (req, token, username) => ({ username, ...(appClient(req) ? { token } : {}) })
+
+// Pages the phone apps are served from (Capacitor's iOS and Android web views).
+const APP_ORIGINS = new Set(['capacitor://localhost', 'https://localhost', 'http://localhost', ...(process.env.APP_ORIGINS ?? '').split(',').filter(Boolean)])
 
 function currentUser(req) {
   const t = sessionToken(req)
@@ -324,6 +341,7 @@ function startSession(res, userId) {
   const token = randomBytes(32).toString('base64url')
   q.addSession.run(token, userId, Date.now() + SESSION_DAYS * 86400_000)
   res.setHeader('Set-Cookie', cookie('bgc_session', token, SESSION_DAYS * 86400))
+  return token
 }
 
 // Slow down guessing from one address: at most 10 failed attempts per IP per 15 minutes.
@@ -462,8 +480,8 @@ async function api(req, res, path) {
     if (!kind) return send(res, 400, { error: SECRET_RULE })
     if (q.userByName.get(username)) return send(res, 409, { error: 'That username is taken.' })
     const r = q.addUser.run(username, await hashPassword(password), Date.now(), kind)
-    startSession(res, Number(r.lastInsertRowid))
-    return send(res, 200, { username })
+    const token = startSession(res, Number(r.lastInsertRowid))
+    return send(res, 200, signedIn(req, token, username))
   }
 
   if (path === '/api/login' && req.method === 'POST') {
@@ -481,8 +499,8 @@ async function api(req, res, path) {
       })
     }
     q.clearLock.run(u.username)
-    startSession(res, u.id)
-    return send(res, 200, { username: u.username })
+    const token = startSession(res, u.id)
+    return send(res, 200, signedIn(req, token, u.username))
   }
 
   if (path === '/api/logout' && req.method === 'POST') {
@@ -515,8 +533,8 @@ async function api(req, res, path) {
     }
     const u = q.account.get(pk.user_id)
     q.clearLock.run(u.username)
-    startSession(res, u.id)
-    return send(res, 200, { username: u.username })
+    const token = startSession(res, u.id)
+    return send(res, 200, signedIn(req, token, u.username))
   }
 
   const user = currentUser(req)
@@ -1151,9 +1169,10 @@ const TYPES = {
   '.ico': 'image/x-icon',
   '.json': 'application/json',
   '.webmanifest': 'application/manifest+json',
+  '.wasm': 'application/wasm',
 }
 
-const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg', '.json', '.webmanifest'])
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg', '.json', '.webmanifest', '.wasm'])
 
 function serveStatic(req, res, path) {
   let file = normalize(join(STATIC_DIR, decodeURIComponent(path)))
@@ -1187,6 +1206,20 @@ function serveStatic(req, res, path) {
 // ---------- server ----------
 const server = createServer(async (req, res) => {
   const path = new URL(req.url ?? '/', 'http://x').pathname
+  const origin = req.headers.origin
+  if (origin && APP_ORIGINS.has(origin) && (path.startsWith('/api/') || path.startsWith('/engine/'))) {
+    // the phone apps sign in with a token header, never a cookie, so no credentials here
+    res.setHeader('Access-Control-Allow-Origin', origin)
+    res.setHeader('Vary', 'Origin')
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Gammonly-App',
+        'Access-Control-Max-Age': '86400',
+      })
+      return res.end()
+    }
+  }
   try {
     if (path === '/healthz') return send(res, 200, { ok: true })
     if (path.startsWith('/api/')) return await api(req, res, path)

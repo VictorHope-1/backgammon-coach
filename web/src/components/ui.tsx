@@ -1,6 +1,7 @@
 // Shared UI building blocks: app bar, engine status, icons, confirm dialog.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useEngineSource } from '../engine'
 import { useRoute } from '../nav'
 import { setSound, useSound } from '../sound'
 
@@ -20,8 +21,10 @@ export function Logo({ size = 28 }: { size?: number }) {
 }
 
 export function EngineStatus({ ok }: { ok: boolean | null }) {
-  const state = ok === null ? 'checking' : ok ? 'online' : 'offline'
-  const text = ok === null ? 'Connecting to engine' : ok ? 'Engine online' : 'Engine offline'
+  const source = useEngineSource()
+  const local = ok === true && source === 'offline'
+  const state = ok === null ? 'checking' : local ? 'local' : ok ? 'online' : 'offline'
+  const text = ok === null ? 'Connecting to engine' : local ? 'No signal: offline engine' : ok ? 'Engine online' : 'Engine offline'
   return (
     <span className={`engineStatus ${state}`} title={text} aria-label={text}>
       <span className="dot" />

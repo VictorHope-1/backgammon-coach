@@ -1,6 +1,7 @@
 // Puzzle progress: your puzzle rating (Elo-style, like chess.com), streaks and every
 // attempt. Kept in localStorage; when signed in to the hosted app it is also saved
 // on the server (/api/puzzles), so it follows you between your phone and laptop.
+import { apiFetch } from '../platform'
 import { useSyncExternalStore } from 'react'
 import type { Puzzle } from './library'
 
@@ -72,9 +73,8 @@ function schedulePush() {
   if (!account) return
   if (pushTimer) clearTimeout(pushTimer)
   pushTimer = setTimeout(() => {
-    fetch('/api/puzzles', {
+    apiFetch('/api/puzzles', {
       method: 'PUT',
-      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(state),
     }).catch(() => {}) // sent again with the next attempt
@@ -87,7 +87,7 @@ export async function setPuzzleAccount(username: string | null) {
   write(read(), false)
   if (!account) return
   try {
-    const r = await fetch('/api/puzzles', { credentials: 'same-origin' })
+    const r = await apiFetch('/api/puzzles')
     if (!r.ok) return
     const server = (await r.json()) as Progress | null
     // keep whichever copy has seen more recent activity

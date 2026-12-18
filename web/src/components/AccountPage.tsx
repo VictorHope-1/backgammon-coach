@@ -11,6 +11,7 @@ import {
   secretOk,
   type AccountInfo,
 } from '../account'
+import { isNativeApp, siteUrl } from '../platform'
 import { Alert, AppBar, useConfirm } from './ui'
 import './account.css'
 
@@ -105,11 +106,15 @@ export default function AccountPage({ onDeleted }: { onDeleted: () => void }) {
               <h2>Your data</h2>
               <p>
                 We keep your games and reviews, puzzle and lesson progress, friends, chat in friend games and your rating.
-                Nothing is sold or shared. <a href="/privacy.html" target="_blank" rel="noopener">Read the privacy notice</a>.
+                Nothing is sold or shared. <a href={siteUrl('/privacy.html')} target="_blank" rel="noopener">Read the privacy notice</a>.
               </p>
-              <a className="btn secondary" href="/api/account/export" download>
-                Download a copy
-              </a>
+              {isNativeApp() ? (
+                <p className="muted">To download a copy of it, sign in on the website and open this page there.</p>
+              ) : (
+                <a className="btn secondary" href="/api/account/export" download>
+                  Download a copy
+                </a>
+              )}
             </section>
 
             <DeleteCard username={info.username} onDeleted={onDeleted} />

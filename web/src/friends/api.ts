@@ -1,4 +1,5 @@
 // Talking to the server about friend games (server/server.mjs, /api/friends/*).
+import { apiFetch, apiUrl, siteUrl } from '../platform'
 import type { ClockControl, OnlineAction, OnlineGameView } from '../game/online'
 
 export interface FriendGameSummary {
@@ -64,8 +65,7 @@ async function call<T>(path: string, init?: RequestInit & { json?: unknown }): P
   const { json, ...rest } = init ?? {}
   let r: Response
   try {
-    r = await fetch(path, {
-      credentials: 'same-origin',
+    r = await apiFetch(path, {
       ...rest,
       ...(json !== undefined ? { body: JSON.stringify(json), headers: { 'Content-Type': 'application/json' } } : {}),
     })
@@ -99,8 +99,8 @@ export const seek = (o: { length: number; clock: ClockControl }) => call<{ waiti
 export const seekStatus = () => call<{ waiting?: boolean; gameId?: string; length?: number; clock?: ClockControl }>('/api/ladder/seek')
 export const cancelSeek = () => call<{ ok: true }>('/api/ladder/seek', { method: 'DELETE' })
 
-export const eventsUrl = (id: string) => `/api/friends/games/${encodeURIComponent(id)}/events`
+export const eventsUrl = (id: string) => apiUrl(`/api/friends/games/${encodeURIComponent(id)}/events`)
 
 export function inviteLink(code: string): string {
-  return `${location.origin}/#/join/${code}`
+  return siteUrl(`/#/join/${code}`)
 }

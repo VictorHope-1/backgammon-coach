@@ -133,3 +133,32 @@ test('export your data, then delete the account', async () => {
   assert.equal((games.games ?? games).length, 0)
   assert.equal((await client(srv.base).post('/api/signup', { username: 'lee', password: '1234', invite: 'letmein' })).status, 200)
 })
+
+test('the phone apps sign in with a token instead of a cookie', async () => {
+  const pre = await fetch(`${srv.base}/api/login`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'capacitor://localhost', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type,x-gammonly-app' },
+  })
+  assert.equal(pre.status, 204)
+  assert.equal(pre.headers.get('access-control-allow-origin'), 'capacitor://localhost')
+  assert.match(pre.headers.get('access-control-allow-headers'), /Authorization/)
+  // other sites get no CORS headers
+  const evil = await fetch(`${srv.base}/api/config`, { headers: { Origin: 'https://evil.example' } })
+  assert.equal(evil.headers.get('access-control-allow-origin'), null)
+
+  await signUp(srv.base, 'appy')
+  const r = await fetch(`${srv.base}/api/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Gammonly-App': '1', Origin: 'https://localhost' },
+    body: JSON.stringify({ username: 'appy', password: '1234' }),
+  })
+  const { token } = await r.json()
+  assert.ok(token)
+  const me = await fetch(`${srv.base}/api/me`, { headers: { Authorization: `Bearer ${token}` } })
+  assert.equal((await me.json()).username, 'appy')
+  // the website doesn't get the token in the reply
+  const web = await client(srv.base).post('/api/login', { username: 'appy', password: '1234' })
+  assert.equal(web.data.token, undefined)
+  // the token in the URL only works for live updates
+  assert.equal((await fetch(`${srv.base}/api/me?session=${token}`)).status, 401)
+})

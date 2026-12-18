@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Gammonly</string>
+    <string name="title_activity_main">Gammonly</string>
+    <string name="package_name">uk.gammonly.app</string>
+    <string name="custom_url_scheme">uk.gammonly.app</string>
+</resources>

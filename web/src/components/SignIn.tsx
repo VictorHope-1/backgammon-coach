@@ -1,6 +1,7 @@
 // Sign-in and invite-code sign-up for the hosted app.
 import { useEffect, useState, type FormEvent } from 'react'
 import { passkeysAvailable, secretOk, signIn, signInWithPasskey, signUp } from '../account'
+import { siteUrl } from '../platform'
 import { inviteInfo, type InviteInfo } from '../friends/api'
 import { Alert, Logo } from './ui'
 
@@ -140,7 +141,7 @@ export function SignIn({ invite, gameCode, onSignedIn }: Props) {
           </p>
         )}
         <p className="authSwitch">
-          <a href="/privacy.html" target="_blank" rel="noopener">
+          <a href={siteUrl('/privacy.html')} target="_blank" rel="noopener">
             Privacy
           </a>
         </p>

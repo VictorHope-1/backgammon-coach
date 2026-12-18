@@ -54,16 +54,24 @@ export function Review({ game, matchLength, historyId, subtitle, engineOk = null
   const [attempt, setAttempt] = useState(0)
   const listRef = useRef<HTMLOListElement>(null)
 
+  const [rechecking, setRechecking] = useState(false)
   useEffect(() => {
-    if (cache.has(key) || (historyId && savedReview(historyId))) return
+    const have = cache.get(key) ?? (historyId ? savedReview(historyId) : undefined)
+    // A review made offline is checked again by Monty once there's a signal; until
+    // then the offline one stays on screen.
+    const recheck = !!have?.offline
+    if (have && (!recheck || !navigator.onLine)) return
     let cancelled = false
-    reviewGame(game, matchLength, undefined, (done, total) => !cancelled && setProgress([done, total]))
+    if (recheck) setRechecking(true)
+    reviewGame(game, matchLength, undefined, (done, total) => !cancelled && !recheck && setProgress([done, total]))
       .then((r) => {
+        if (recheck && r.offline) return // still no Monty: keep what we had
         cache.set(key, r)
         if (historyId) saveReview(historyId, r)
         if (!cancelled) setReview(r)
       })
-      .catch((e) => !cancelled && setError(String(e.message ?? e)))
+      .catch((e) => !cancelled && !recheck && setError(String(e.message ?? e)))
+      .finally(() => !cancelled && setRechecking(false))
     return () => {
       cancelled = true
     }
@@ -249,6 +257,15 @@ export function Review({ game, matchLength, historyId, subtitle, engineOk = null
               </button>
             </div>
           </div>
+          {review.offline && (
+            <Alert tone="info">
+              <span>
+                {rechecking
+                  ? 'Monty is checking this game again now…'
+                  : "This game was checked on your device with no signal, so it's rougher than usual, especially the cube. Monty will check it again when you're back online."}
+              </span>
+            </Alert>
+          )}
           <div className="card boardFrame winGraphCard">
             <WinGraph review={review} game={game} current={i} onPick={go} names={NAMES} />
           </div>

@@ -1,9 +1,17 @@
 // "Turn reminders" switch for friend games.
+import { isNativeApp } from '../platform'
 import { useReminders } from '../push'
 
 export function Reminders({ compact }: { compact?: boolean }) {
   const [state, toggle, error] = useReminders()
-  if (state === 'unsupported') return compact ? null : <p className="muted reminderNote">This browser can't show notifications, so you won't get turn reminders here.</p>
+  if (state === 'unsupported')
+    return compact ? null : (
+      <p className="muted reminderNote">
+        {isNativeApp()
+          ? "Turn reminders aren't in the phone app yet. You can turn them on in the website instead."
+          : "This browser can't show notifications, so you won't get turn reminders here."}
+      </p>
+    )
   if (state === 'install')
     return <p className="muted reminderNote">To get a reminder when it's your move, add Gammonly to your Home Screen (Share, then Add to Home Screen) and turn reminders on from there.</p>
   if (state === 'blocked')
