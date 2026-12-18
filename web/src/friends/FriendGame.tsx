@@ -298,6 +298,7 @@ export default function FriendGame({ id }: { id: string }) {
       onSource={onSource}
       onTarget={onTarget}
       wide={wide}
+      animate
       names={['YOU', opponentName.length > 9 ? opponentName.slice(0, 8) + '…' : opponentName]}
     />
   )

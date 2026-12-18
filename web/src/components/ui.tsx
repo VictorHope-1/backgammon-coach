@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useRoute } from '../nav'
+import { setSound, useSound } from '../sound'
 
 /** Signed-in player on the hosted app (null when running locally), shown in the app bar. */
 export const AccountContext = createContext<{ user: string | null; admin?: boolean; onSignOut: () => void }>({ user: null, onSignOut: () => {} })
@@ -42,6 +43,7 @@ export function AppBar({ engineOk, crumbs, actions }: { engineOk?: boolean | nul
       </div>
       <div className="appbarRight">
         {actions}
+        <SoundToggle />
         {engineOk !== undefined && <EngineStatus ok={engineOk} />}
         <UserMenu />
       </div>
@@ -88,6 +90,21 @@ function MainNav() {
   )
 }
 
+export function SoundToggle() {
+  const on = useSound()
+  return (
+    <button
+      className="btn ghost sm icon soundToggle"
+      onClick={() => setSound(!on)}
+      aria-pressed={on}
+      title={on ? 'Sound on' : 'Sound off'}
+      aria-label={on ? 'Turn sound off' : 'Turn sound on'}
+    >
+      <Icon name={on ? 'sound' : 'mute'} size={18} />
+    </button>
+  )
+}
+
 function UserMenu() {
   const { user, admin, onSignOut } = useContext(AccountContext)
   if (!user) return null
@@ -122,7 +139,7 @@ export function Alert({ tone = 'warn', children }: { tone?: 'warn' | 'danger' | 
   )
 }
 
-export function Icon({ name, size = 16 }: { name: 'back' | 'prev' | 'next' | 'trash' | 'flag' | 'play' | 'chart' | 'puzzle' | 'check' | 'x' | 'bulb' | 'list' | 'fire' | 'book' | 'lock'; size?: number }) {
+export function Icon({ name, size = 16 }: { name: 'back' | 'prev' | 'next' | 'trash' | 'flag' | 'play' | 'chart' | 'puzzle' | 'check' | 'x' | 'bulb' | 'list' | 'fire' | 'book' | 'lock' | 'sound' | 'mute'; size?: number }) {
   const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
@@ -140,6 +157,8 @@ export function Icon({ name, size = 16 }: { name: 'back' | 'prev' | 'next' | 'tr
       {name === 'x' && <path d="M6 6 L18 18 M18 6 L6 18" {...p} />}
       {name === 'bulb' && <path d="M9 18 H15 M10 21 H14 M12 3 A6 6 0 0 0 8 13.5 C9 14.5 9 15.5 9 16 H15 C15 15.5 15 14.5 16 13.5 A6 6 0 0 0 12 3 Z" {...p} />}
       {name === 'book' && <path d="M4 5 A2 2 0 0 1 6 3 H20 V19 H6 A2 2 0 0 0 4 21 Z M4 21 A2 2 0 0 1 6 19 M8 7 H16" {...p} />}
+      {name === 'sound' && <path d="M4 9 H8 L13 5 V19 L8 15 H4 Z M16.5 8.5 A5 5 0 0 1 16.5 15.5 M19 6 A8.5 8.5 0 0 1 19 18" {...p} />}
+      {name === 'mute' && <path d="M4 9 H8 L13 5 V19 L8 15 H4 Z M17 9.5 L22 14.5 M22 9.5 L17 14.5" {...p} />}
       {name === 'lock' && <path d="M6 11 H18 V21 H6 Z M8 11 V8 A4 4 0 0 1 16 8 V11" {...p} />}
       {name === 'list' && <path d="M8 6 H20 M8 12 H20 M8 18 H20 M4 6 H4.01 M4 12 H4.01 M4 18 H4.01" {...p} />}
       {name === 'fire' && <path d="M12 3 C13 7 17 8 17 13.5 A5 5 0 0 1 7 13.5 C7 11 8.5 9.5 9.5 9 C9.5 11 10.5 12 11.5 12 C11.5 8.5 11 5.5 12 3 Z" {...p} />}

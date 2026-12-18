@@ -1,6 +1,7 @@
-import { useId } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { BAR, OFF, borneOff, type Position } from '../game/rules'
 import type { Cube, Dice } from '../game/match'
+import * as sound from '../sound'
 
 // Geometry (SVG units). Human (player 0) moves from 24 down to 1, home bottom right.
 const W = 60
@@ -40,12 +41,112 @@ interface Props {
   highlight?: number[]
   /** Tray labels for [you, opponent]. */
   names?: [string, string]
+  /** Slide moved checkers into place and play sounds (live games only). */
+  animate?: boolean
+}
+
+/**
+ * Where a checker is drawn: point index i (0..23), 24 = bar, -1 = off. `below` counts
+ * down from the top of the stack (0 = the top checker).
+ */
+function spot(pos: Position, player: 0 | 1, i: number, below = 0): [number, number] {
+  if (i === 24) return [BAR_X + 30, player === 0 ? 460 : 300]
+  if (i === -1) {
+    const k = Math.max(0, borneOff(pos[player]) - 1 - below)
+    return [TRAY_X + 52, player === 0 ? BOTTOM - 16 - k * 16 : TOP + 16 + k * 16]
+  }
+  const n = player === 0 ? i + 1 : 24 - i
+  const slot = Math.max(0, Math.min(pos[player][i], 5) - 1 - below)
+  return [pointX(n) + W / 2, slotY(n, slot)]
+}
+
+interface Slide {
+  /** Key of the checker that arrives: `${point}-${slot}`, `bar0`, `bar1` or `off0`/`off1`. */
+  key: string
+  dx: number
+  dy: number
+  delay: number
+}
+
+/**
+ * Work out which checkers moved between two positions, so they can slide from where
+ * they were. Checkers leaving a spot are paired with checkers arriving elsewhere in
+ * the order they travel (the furthest back goes furthest), which is right for a
+ * normal move; it only matters for the look, not the game.
+ */
+export function slidesBetween(before: Position, after: Position): Slide[] {
+  const out: Slide[] = []
+  let n = 0
+  for (const player of [0, 1] as const) {
+    const from: number[] = []
+    const to: number[] = []
+    for (let i = 0; i < 25; i++) {
+      const d = after[player][i] - before[player][i]
+      for (let k = 0; k < -d; k++) from.push(i)
+      for (let k = 0; k < d; k++) to.push(i)
+    }
+    const offDiff = borneOff(after[player]) - borneOff(before[player])
+    for (let k = 0; k < offDiff; k++) to.push(-1)
+    // a move shifts at most four checkers; anything bigger is a new position, not a move
+    if (from.length === 0 || from.length !== to.length || from.length > 4) continue
+    // the bar (24) is furthest back, off (-1) is furthest forward
+    from.sort((a, b) => b - a)
+    to.sort((a, b) => b - a)
+    const left = new Map<number, number>()
+    const arrived = new Map<number, number>()
+    const arrivals = new Map<number, number>()
+    for (const t of to) arrivals.set(t, (arrivals.get(t) ?? 0) + 1)
+    for (let k = 0; k < from.length; k++) {
+      const f = from[k]
+      const t = to[k]
+      const a = spot(before, player, f, left.get(f) ?? 0)
+      left.set(f, (left.get(f) ?? 0) + 1)
+      // the first to arrive ends up lowest in the stack
+      const below = (arrivals.get(t) ?? 1) - 1 - (arrived.get(t) ?? 0)
+      arrived.set(t, (arrived.get(t) ?? 0) + 1)
+      const b = spot(after, player, t, below)
+      const slot = Math.min(after[player][t] ?? 0, 5) - 1 - below
+      if (t >= 0 && t < 24 && slot < 0) continue
+      const key = t === 24 ? `bar${player}` : t === -1 ? `off${player}` : `${player === 0 ? t + 1 : 24 - t}-${slot}`
+      out.push({ key, dx: a[0] - b[0], dy: a[1] - b[1], delay: n++ * 110 })
+    }
+  }
+  return out
 }
 
 export function Board(p: Props) {
   const { pos } = p
   const uid = useId().replace(/:/g, '')
   const ref = (name: string) => `url(#${name}${uid})`
+
+  // Slides and sounds: compare with the position and dice shown last time.
+  const prev = useRef<{ pos: Position; dice: string } | null>(null)
+  const [slides, setSlides] = useState<{ seq: number; list: Slide[] }>({ seq: 0, list: [] })
+  const [rolled, setRolled] = useState(0)
+  const diceKey = p.dice ? `${p.diceOwner}:${p.dice.join('')}` : ''
+  useLayoutEffect(() => {
+    const last = prev.current
+    prev.current = { pos, dice: diceKey }
+    if (!p.animate || !last) return
+    if (last.pos !== pos) {
+      const list = slidesBetween(last.pos, pos)
+      if (list.length > 0) {
+        setSlides((s) => ({ seq: s.seq + 1, list }))
+        list.forEach((sl) => (sl.key.startsWith('bar') ? sound.hit(sl.delay / 1000 + 0.2) : sound.checker(sl.delay / 1000 + 0.2)))
+      }
+    }
+    if (diceKey && diceKey !== last.dice) {
+      setRolled((r) => r + 1)
+      sound.dice()
+    }
+    if (p.cube.value !== cubeValue.current) sound.cube()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pos, diceKey, p.animate])
+  const cubeValue = useRef(p.cube.value)
+  useLayoutEffect(() => {
+    cubeValue.current = p.cube.value
+  })
+  const slideFor = (key: string) => slides.list.find((s) => s.key === key)
   const stacks: { n: number; player: 0 | 1; count: number }[] = []
   for (let i = 0; i < 24; i++) {
     if (pos[0][i]) stacks.push({ n: i + 1, player: 0, count: pos[0][i] })
@@ -54,8 +155,11 @@ export function Board(p: Props) {
   const humanOn = (n: number) => pos[0][n - 1] ?? 0
   const botOn = (n: number) => pos[1][24 - n] ?? 0
 
-  const checker = (cx: number, cy: number, player: 0 | 1, key: string, label?: number, ring?: 'movable' | 'selected') => (
-    <g key={key}>
+  const checker = (cx: number, cy: number, player: 0 | 1, key: string, label?: number, ring?: 'movable' | 'selected') => {
+    const sl = p.animate ? slideFor(key) : undefined
+    const style = sl ? ({ '--dx': `${sl.dx}px`, '--dy': `${sl.dy}px`, animationDelay: `${sl.delay}ms` } as CSSProperties) : undefined
+    return (
+    <g key={sl ? `${key}~${slides.seq}` : key} className={sl ? 'slideIn' : undefined} style={style}>
       <circle cx={cx} cy={cy + 2.5} r={R} fill="rgba(0,0,0,0.35)" />
       <circle cx={cx} cy={cy} r={R} fill={ref(`ck${player}`)} stroke={player === 0 ? '#b9b0a0' : '#050607'} strokeWidth={1.5} />
       <circle cx={cx} cy={cy} r={R - 8} fill="none" stroke={player === 0 ? 'rgba(120,105,85,0.35)' : 'rgba(255,255,255,0.08)'} strokeWidth={2} />
@@ -66,7 +170,8 @@ export function Board(p: Props) {
         </text>
       )}
     </g>
-  )
+    )
+  }
 
   const stackAt = (n: number, player: 0 | 1, count: number) => {
     const cx = pointX(n) + W / 2
@@ -199,6 +304,23 @@ export function Board(p: Props) {
       {Array.from({ length: offHuman }, (_, k) => (
         <rect key={`oh${k}`} x={TRAY_X + 17} y={BOTTOM - 22 - k * 16} width={70} height={12} rx={3} fill={ref('ck0')} stroke="#b9b0a0" />
       ))}
+      {/* a checker borne off slides to the tray before it lands */}
+      {p.animate &&
+        slides.list
+          .filter((sl) => sl.key.startsWith('off'))
+          .map((sl, k) => {
+            const pl = sl.key === 'off0' ? 0 : 1
+            const [x, y] = spot(pos, pl, -1)
+            return (
+              <g
+                key={`offslide${slides.seq}-${k}`}
+                className="slideIn fadeOut"
+                style={{ '--dx': `${sl.dx}px`, '--dy': `${sl.dy}px`, animationDelay: `${sl.delay}ms` } as CSSProperties}
+              >
+                <circle cx={x} cy={y} r={R} fill={ref(`ck${pl}`)} stroke={pl === 0 ? '#b9b0a0' : '#050607'} strokeWidth={1.5} />
+              </g>
+            )
+          })}
       {p.targets.has(OFF) && (
         <rect x={TRAY_X + 8} y={440} width={88} height={300} rx={6} className="target-tray" data-point={OFF} onClick={() => p.onTarget(OFF)} />
       )}
@@ -223,7 +345,7 @@ export function Board(p: Props) {
         diceFaces(p.dice).map((v, k, all) => {
           const span = all.length * 70 - 14
           const x = (p.diceOwner === 0 ? RIGHT : LEFT) + (360 - span) / 2 + k * 70
-          return <Die key={k} x={x} y={352} value={v} used={!!p.usedFlags[k]} owner={p.diceOwner ?? 0} />
+          return <Die key={`${k}-${rolled}`} x={x} y={352} value={v} used={!!p.usedFlags[k]} owner={p.diceOwner ?? 0} roll={!!p.animate} />
         })}
     </svg>
   )
@@ -242,15 +364,17 @@ const PIPS: Record<number, [number, number][]> = {
   6: [[0.27, 0.25], [0.73, 0.25], [0.27, 0.5], [0.73, 0.5], [0.27, 0.75], [0.73, 0.75]],
 }
 
-function Die({ x, y, value, used, owner }: { x: number; y: number; value: number; used: boolean; owner: 0 | 1 }) {
+function Die({ x, y, value, used, owner, roll }: { x: number; y: number; value: number; used: boolean; owner: 0 | 1; roll?: boolean }) {
   const s = 56
   return (
     <g transform={`translate(${x}, ${y})`} className={`die${used ? ' used' : ''}`}>
+      <g className={roll ? 'dieRoll' : undefined}>
       <rect y={4} width={s} height={s} rx={11} fill="rgba(0,0,0,0.4)" />
       <rect width={s} height={s} rx={11} fill={owner === 0 ? '#faf7f0' : '#1c1f24'} stroke={owner === 0 ? '#cfc5b1' : '#3a3f48'} strokeWidth={1.5} />
       {PIPS[value].map(([px, py], i) => (
         <circle key={i} cx={px * s} cy={py * s} r={5.2} fill={owner === 0 ? '#1d1d1f' : '#f2ede2'} />
       ))}
+      </g>
     </g>
   )
 }

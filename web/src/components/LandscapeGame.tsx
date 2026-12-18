@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import type { MatchState } from '../game/match'
 import { levelInfo } from '../levels'
 import { Icon } from './ui'
+import { setSound, useSound } from '../sound'
 
 const QUERY = '(orientation: landscape) and (max-height: 560px)'
 
@@ -43,6 +44,7 @@ export function LandscapeGame(p: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 844, h: 390 })
   const [menu, setMenu] = useState(false)
+  const soundOn = useSound()
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -111,6 +113,9 @@ export function LandscapeGame(p: Props) {
               <a href="#/learn" role="menuitem">
                 <Icon name="book" /> Learn
               </a>
+              <button role="menuitem" onClick={() => setSound(!soundOn)}>
+                <Icon name={soundOn ? 'sound' : 'mute'} /> {soundOn ? 'Sound on' : 'Sound off'}
+              </button>
               {p.onAbandon && (
                 <button
                   role="menuitem"

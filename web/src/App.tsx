@@ -361,6 +361,7 @@ export default function App({ user }: AppProps) {
       onSource={onSource}
       onTarget={onTarget}
       wide={wide}
+      animate
     />
   )
 
