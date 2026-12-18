@@ -2,14 +2,17 @@
 // your side (you are always player 0 here) and sends your actions back.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import '../App.css'
-import { Board } from '../components/Board'
+import { Board, type ShownMove } from '../components/Board'
+import { GameTopBar, useGameMode } from '../components/GameTopBar'
+import { useAutoPlay, useCountdown, useKeepAwake, useTurnBuzz } from '../useGameFeel'
+import type { CSSProperties } from 'react'
 import { LandscapeGame, useLandscapePhone } from '../components/LandscapeGame'
 import { Review } from '../components/Review'
 import { Alert, AppBar, Icon, useConfirm } from '../components/ui'
 import { engineHealthy } from '../engine'
 import { canDouble, type MatchState } from '../game/match'
 import { matchFor, needsAction, timeLeft, type Clock, type OnlineAction, type OnlineGameView } from '../game/online'
-import { pipCount, stepsToText } from '../game/rules'
+import { pipCount, stepsToText, type Play } from '../game/rules'
 import { recordMatch } from '../history'
 import { navigate } from '../nav'
 import { useMoveInput } from '../useMoveInput'
@@ -118,6 +121,21 @@ export default function FriendGame({ id }: { id: string }) {
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noMoves, version])
+
+  const playMove = (p: Play) => act({ type: 'move', steps: p.steps.map((s) => ({ from: s.from, to: s.to })) })
+  const { autoPlaying } = useAutoPlay(input, myMoving && !noMoves && !busy, playMove)
+  const countdown = useCountdown(autoPlaying && !input.forced)
+  const playing = !!match && !waiting && !view?.abandonedBy && g?.phase !== 'matchOver'
+  useKeepAwake(playing)
+  useTurnBuzz(yourTurn)
+  useGameMode(playing && !landscape && reviewing === null)
+
+  // their last move, shown with arrows until you move
+  const lastMove: ShownMove | null = (() => {
+    if (!g || g.turn !== 0) return null
+    const e = [...g.log].reverse().find((x) => x.action === 'move')
+    return e && e.player === 1 && e.play && e.play.steps.length > 0 ? { player: 1, steps: e.play.steps } : null
+  })()
 
   // clocks are kept by seat; this screen shows you as player 0
   const clockFor = (p: 0 | 1) => (view?.clock ? clockText(view.clock, p === 0 ? seat : seat === 0 ? 1 : 0, now) : '')
@@ -257,14 +275,15 @@ export default function FriendGame({ id }: { id: string }) {
       )}
       {myMoving && !noMoves && (
         <div className="btnRow">
-          <button
-            className="btn primary lg"
-            disabled={!complete || busy}
-            onClick={() => input.play && act({ type: 'move', steps: input.play.steps.map((s) => ({ from: s.from, to: s.to })) })}
-          >
-            Confirm move
+          <button className="btn primary lg" disabled={!complete || busy || autoPlaying} onClick={() => input.play && playMove(input.play)}>
+            {autoPlaying ? (input.forced ? 'Only one move' : 'Playing…') : 'Confirm move'}
           </button>
-          <button className="btn secondary lg" disabled={partial.length === 0} onClick={resetMove}>
+          <button
+            className="btn secondary lg undoBtn"
+            disabled={partial.length === 0 || (autoPlaying && !!input.forced)}
+            onClick={resetMove}
+            style={autoPlaying && !input.forced ? ({ '--left': countdown } as CSSProperties) : undefined}
+          >
             Undo
           </button>
         </div>
@@ -285,7 +304,12 @@ export default function FriendGame({ id }: { id: string }) {
           {Math.abs(view.ratingChange[seat]).toFixed(1)}
         </div>
       )}
-      {(g.phase === 'matchOver' || abandoned) && (
+      {(g.phase === 'matchOver' || abandoned) && view.tournament && (
+        <a className="btn primary lg block" href={`#/tournament/${view.tournament.id}`}>
+          Back to {view.tournament.name}
+        </a>
+      )}
+      {(g.phase === 'matchOver' || abandoned) && !view.tournament && (
         <>
           {view.rematchId ? (
             <a className="btn primary lg block" href={`#/friend/${view.rematchId}`}>
@@ -353,6 +377,8 @@ export default function FriendGame({ id }: { id: string }) {
       targets={input.targets}
       onSource={onSource}
       onTarget={onTarget}
+      onQuick={input.onQuick}
+      lastMove={lastMove}
       wide={wide}
       animate
       names={['YOU', opponentName.length > 9 ? opponentName.slice(0, 8) + '…' : opponentName]}
@@ -392,6 +418,7 @@ export default function FriendGame({ id }: { id: string }) {
           </>
         }
       />
+      <GameTopBar title={`${match.length}-point match vs ${opponentName} · Game ${g.number}`} onAbandon={canAbandon ? onAbandon : undefined} />
       <main className="page play">
         <section className="boardCol">
           {alerts}

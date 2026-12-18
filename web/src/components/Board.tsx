@@ -1,7 +1,9 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react'
 import { BAR, OFF, borneOff, type Position } from '../game/rules'
 import type { Cube, Dice } from '../game/match'
 import * as sound from '../sound'
+import { buzz } from '../haptics'
+import { speedFactor, useSettings, type BoardTheme } from '../settings/store'
 
 // Geometry (SVG units). Human (player 0) moves from 24 down to 1, home bottom right.
 const W = 60
@@ -21,6 +23,79 @@ function pointX(n: number): number {
 }
 const isTop = (n: number) => n >= 13
 const slotY = (n: number, k: number) => (isTop(n) ? TOP + R + k * 2 * R : BOTTOM - R - k * 2 * R)
+
+interface Theme {
+  wood: [string, string]
+  felt: [string, string]
+  light: [string, string]
+  dark: [string, string]
+  bar: string
+  tray: string
+  ck0: [string, string, string]
+  ck0Edge: string
+  ck1: [string, string, string]
+  ck1Edge: string
+}
+
+export const THEMES: Record<BoardTheme, { name: string; t: Theme }> = {
+  classic: {
+    name: 'Classic',
+    t: {
+      wood: ['#4a3424', '#2b1d13'], felt: ['#24614a', '#153b2d'], light: ['#e6d6b4', '#cdb78f'], dark: ['#9c4532', '#7a3021'],
+      bar: '#24180f', tray: '#1f150d', ck0: ['#fffefa', '#ece5d6', '#cfc5b1'], ck0Edge: '#b9b0a0', ck1: ['#525863', '#25292f', '#0d0f12'], ck1Edge: '#050607',
+    },
+  },
+  navy: {
+    name: 'Navy',
+    t: {
+      wood: ['#2a3346', '#161c28'], felt: ['#1f3b63', '#132641'], light: ['#dfe6ef', '#bfcad8'], dark: ['#c27a3a', '#9a5a24'],
+      bar: '#121826', tray: '#0f1420', ck0: ['#ffffff', '#eef1f5', '#c9d0da'], ck0Edge: '#a9b3c0', ck1: ['#e0604f', '#b23a2c', '#7c2219'], ck1Edge: '#4d130d',
+    },
+  },
+  walnut: {
+    name: 'Walnut',
+    t: {
+      wood: ['#8a6440', '#5e4026'], felt: ['#d9c7a2', '#c2ad84'], light: ['#f3ead8', '#e4d6b8'], dark: ['#5c6b3a', '#44512a'],
+      bar: '#4a321d', tray: '#3e2a18', ck0: ['#fffdf6', '#f1e9d6', '#d6cab0'], ck0Edge: '#a99b7f', ck1: ['#6b4a33', '#4a3020', '#2c1b10'], ck1Edge: '#1a0f08',
+    },
+  },
+  slate: {
+    name: 'Slate',
+    t: {
+      wood: ['#3a3f47', '#22262c'], felt: ['#5b6470', '#434a54'], light: ['#d9dde3', '#b9bfc8'], dark: ['#2f8f83', '#20695f'],
+      bar: '#1c1f24', tray: '#181a1f', ck0: ['#fffaf0', '#f2e6cc', '#d8c69f'], ck0Edge: '#b29d70', ck1: ['#3b3f46', '#1f2227', '#0b0c0e'], ck1Edge: '#000000',
+    },
+  },
+  contrast: {
+    name: 'High contrast',
+    t: {
+      wood: ['#111111', '#000000'], felt: ['#0c3b2a', '#072619'], light: ['#ffffff', '#e8e8e8'], dark: ['#ffb000', '#d99400'],
+      bar: '#000000', tray: '#000000', ck0: ['#ffffff', '#ffffff', '#dedede'], ck0Edge: '#000000', ck1: ['#e0005a', '#b8004a', '#80002f'], ck1Edge: '#ffffff',
+    },
+  },
+}
+
+/** The point (1-24, human numbering), the bar (25) or the tray (0) under board coordinates. */
+export function pointAt(x: number, y: number): number | null {
+  if (x >= BAR_X && x < BAR_X + 60) return BAR
+  if (x >= TRAY_X) return OFF
+  const top = y < 380
+  if (x >= LEFT && x < LEFT + 360) {
+    const col = Math.floor((x - LEFT) / W)
+    return top ? 13 + col : 12 - col
+  }
+  if (x >= RIGHT && x < RIGHT + 360) {
+    const col = Math.floor((x - RIGHT) / W)
+    return top ? 19 + col : 6 - col
+  }
+  return null
+}
+
+/** A move to draw as arrows: steps in the mover's own numbering (25 = bar, 0 = off). */
+export interface ShownMove {
+  player: 0 | 1
+  steps: { from: number; to: number }[]
+}
 
 interface Props {
   pos: Position
@@ -45,6 +120,10 @@ interface Props {
   animate?: boolean
   /** Setting up a position: every point (1-24), the bar (25) and the tray (0) can be tapped. */
   onPointClick?: (n: number) => void
+  /** Double-tap a checker: move it with one die straight away. */
+  onQuick?: (n: number) => void
+  /** The opponent's last move, drawn as arrows. */
+  lastMove?: ShownMove | null
 }
 
 /**
@@ -76,7 +155,7 @@ interface Slide {
  * the order they travel (the furthest back goes furthest), which is right for a
  * normal move; it only matters for the look, not the game.
  */
-export function slidesBetween(before: Position, after: Position): Slide[] {
+export function slidesBetween(before: Position, after: Position, gap = 110): Slide[] {
   const out: Slide[] = []
   let n = 0
   for (const player of [0, 1] as const) {
@@ -110,7 +189,7 @@ export function slidesBetween(before: Position, after: Position): Slide[] {
       const slot = Math.min(after[player][t] ?? 0, 5) - 1 - below
       if (t >= 0 && t < 24 && slot < 0) continue
       const key = t === 24 ? `bar${player}` : t === -1 ? `off${player}` : `${player === 0 ? t + 1 : 24 - t}-${slot}`
-      out.push({ key, dx: a[0] - b[0], dy: a[1] - b[1], delay: n++ * 110 })
+      out.push({ key, dx: a[0] - b[0], dy: a[1] - b[1], delay: n++ * gap })
     }
   }
   return out
@@ -120,6 +199,10 @@ export function Board(p: Props) {
   const { pos } = p
   const uid = useId().replace(/:/g, '')
   const ref = (name: string) => `url(#${name}${uid})`
+  const settings = useSettings()
+  const theme = THEMES[settings.theme]?.t ?? THEMES.classic.t
+  const mirror = settings.leftHanded
+  const pace = speedFactor(settings.speed)
 
   // Slides and sounds: compare with the position and dice shown last time.
   const prev = useRef<{ pos: Position; dice: string } | null>(null)
@@ -131,15 +214,17 @@ export function Board(p: Props) {
     prev.current = { pos, dice: diceKey }
     if (!p.animate || !last) return
     if (last.pos !== pos) {
-      const list = slidesBetween(last.pos, pos)
+      const list = slidesBetween(last.pos, pos, 110 * pace)
       if (list.length > 0) {
         setSlides((s) => ({ seq: s.seq + 1, list }))
         list.forEach((sl) => (sl.key.startsWith('bar') ? sound.hit(sl.delay / 1000 + 0.2) : sound.checker(sl.delay / 1000 + 0.2)))
+        if (list.some((sl) => sl.key.startsWith('bar'))) buzz('hit')
       }
     }
     if (diceKey && diceKey !== last.dice) {
       setRolled((r) => r + 1)
       sound.dice()
+      buzz('dice')
     }
     if (p.cube.value !== cubeValue.current) sound.cube()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -149,6 +234,76 @@ export function Board(p: Props) {
     cubeValue.current = p.cube.value
   })
   const slideFor = (key: string) => slides.list.find((s) => s.key === key)
+
+  // Dragging a checker: press on one you can move, slide it to a lit-up point.
+  const svgRef = useRef<SVGSVGElement>(null)
+  const layer = useRef<SVGGElement>(null)
+  const [drag, setDrag] = useState<{ from: number; sx: number; sy: number; x: number; y: number; moved: boolean } | null>(null)
+  const justDragged = useRef(false)
+  const lastTap = useRef<{ n: number; t: number } | null>(null)
+  const toBoard = (e: RPointerEvent) => {
+    const svg = svgRef.current
+    const g = layer.current
+    const m = g?.getScreenCTM()
+    if (!svg || !m) return null
+    const pt = svg.createSVGPoint()
+    pt.x = e.clientX
+    pt.y = e.clientY
+    const q = pt.matrixTransform(m.inverse())
+    return { x: q.x, y: q.y }
+  }
+  const onPointerDown = (e: RPointerEvent) => {
+    if (p.sources.size === 0 || p.onPointClick) return
+    const at = toBoard(e)
+    if (!at) return
+    const n = pointAt(at.x, at.y)
+    if (n !== null && p.sources.has(n)) setDrag({ from: n, sx: at.x, sy: at.y, x: at.x, y: at.y, moved: false })
+  }
+  const onPointerMove = (e: RPointerEvent) => {
+    if (!drag) return
+    const at = toBoard(e)
+    if (!at) return
+    const moved = drag.moved || Math.hypot(at.x - drag.sx, at.y - drag.sy) > 14
+    if (moved && !drag.moved && p.selected !== drag.from) p.onSource(drag.from)
+    setDrag({ ...drag, x: at.x, y: at.y, moved })
+  }
+  const onPointerUp = (e: RPointerEvent) => {
+    if (!drag) return
+    if (drag.moved) {
+      const at = toBoard(e)
+      const n = at ? pointAt(at.x, at.y) : null
+      if (n !== null && p.targets.has(n)) {
+        p.onTarget(n)
+        buzz('tap')
+      }
+      justDragged.current = true
+      setTimeout(() => (justDragged.current = false), 350)
+    }
+    setDrag(null)
+  }
+  /** A tap on a point: a destination, or a checker to pick up (twice quickly: move it). */
+  const tap = (n: number) => {
+    if (justDragged.current) return
+    if (p.targets.has(n)) {
+      p.onTarget(n)
+      lastTap.current = null
+      return
+    }
+    const now = Date.now()
+    if (p.onQuick && lastTap.current?.n === n && now - lastTap.current.t < 400) {
+      lastTap.current = null
+      p.onQuick(n)
+      return
+    }
+    lastTap.current = { n, t: now }
+    p.onSource(n)
+  }
+  const dragKeyPoint = (key: string) => (key === 'bar0' ? BAR : Number(key.split('-')[0]))
+  const isTopOf = (key: string) => {
+    if (key === 'bar0') return true
+    const [n, k] = key.split('-').map(Number)
+    return k === Math.min(pos[0][n - 1] ?? 0, 5) - 1
+  }
   const stacks: { n: number; player: 0 | 1; count: number }[] = []
   for (let i = 0; i < 24; i++) {
     if (pos[0][i]) stacks.push({ n: i + 1, player: 0, count: pos[0][i] })
@@ -161,10 +316,10 @@ export function Board(p: Props) {
     const sl = p.animate ? slideFor(key) : undefined
     const style = sl ? ({ '--dx': `${sl.dx}px`, '--dy': `${sl.dy}px`, animationDelay: `${sl.delay}ms` } as CSSProperties) : undefined
     return (
-    <g key={sl ? `${key}~${slides.seq}` : key} className={sl ? 'slideIn' : undefined} style={style}>
+    <g key={sl ? `${key}~${slides.seq}` : key} className={[sl ? 'slideIn' : '', drag?.moved && drag.from === dragKeyPoint(key) && isTopOf(key) ? 'dragging' : ''].join(' ').trim() || undefined} style={style}>
       <circle cx={cx} cy={cy + 2.5} r={R} fill="rgba(0,0,0,0.35)" />
-      <circle cx={cx} cy={cy} r={R} fill={ref(`ck${player}`)} stroke={player === 0 ? '#b9b0a0' : '#050607'} strokeWidth={1.5} />
-      <circle cx={cx} cy={cy} r={R - 8} fill="none" stroke={player === 0 ? 'rgba(120,105,85,0.35)' : 'rgba(255,255,255,0.08)'} strokeWidth={2} />
+      <circle cx={cx} cy={cy} r={R} fill={ref(`ck${player}`)} stroke={player === 0 ? theme.ck0Edge : theme.ck1Edge} strokeWidth={1.5} />
+      <circle cx={cx} cy={cy} r={R - 8} fill="none" stroke={player === 0 ? 'rgba(120,105,85,0.35)' : 'rgba(255,255,255,0.12)'} strokeWidth={2} />
       {ring && <circle cx={cx} cy={cy} r={R + 2} className={`checkerRing ${ring}`} />}
       {label !== undefined && (
         <text x={cx} y={cy + 7} className={`count p${player}`} textAnchor="middle">
@@ -193,45 +348,55 @@ export function Board(p: Props) {
 
   return (
     <svg
+      ref={svgRef}
       viewBox={`${-(p.wide ?? 0)} 0 ${960 + 2 * (p.wide ?? 0)} 760`}
-      className="board"
+      className={`board${mirror ? ' mirror' : ''}`}
       role="img"
       aria-label="Backgammon board"
+      style={{ '--pace': pace, touchAction: p.sources.size > 0 && !p.onPointClick ? 'none' : undefined } as CSSProperties}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => setDrag(null)}
     >
       <defs>
         <linearGradient id={`wood${uid}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#4a3424" />
-          <stop offset="1" stopColor="#2b1d13" />
+          <stop offset="0" stopColor={theme.wood[0]} />
+          <stop offset="1" stopColor={theme.wood[1]} />
         </linearGradient>
         <radialGradient id={`felt${uid}`} cx="0.5" cy="0.5" r="0.75">
-          <stop offset="0" stopColor="#24614a" />
-          <stop offset="1" stopColor="#153b2d" />
+          <stop offset="0" stopColor={theme.felt[0]} />
+          <stop offset="1" stopColor={theme.felt[1]} />
         </radialGradient>
         <linearGradient id={`ptL${uid}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#e6d6b4" />
-          <stop offset="1" stopColor="#cdb78f" />
+          <stop offset="0" stopColor={theme.light[0]} />
+          <stop offset="1" stopColor={theme.light[1]} />
         </linearGradient>
         <linearGradient id={`ptD${uid}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#9c4532" />
-          <stop offset="1" stopColor="#7a3021" />
+          <stop offset="0" stopColor={theme.dark[0]} />
+          <stop offset="1" stopColor={theme.dark[1]} />
         </linearGradient>
         <radialGradient id={`ck0${uid}`} cx="0.38" cy="0.32" r="0.75">
-          <stop offset="0" stopColor="#fffefa" />
-          <stop offset="0.65" stopColor="#ece5d6" />
-          <stop offset="1" stopColor="#cfc5b1" />
+          <stop offset="0" stopColor={theme.ck0[0]} />
+          <stop offset="0.65" stopColor={theme.ck0[1]} />
+          <stop offset="1" stopColor={theme.ck0[2]} />
         </radialGradient>
         <radialGradient id={`ck1${uid}`} cx="0.38" cy="0.32" r="0.75">
-          <stop offset="0" stopColor="#525863" />
-          <stop offset="0.6" stopColor="#25292f" />
-          <stop offset="1" stopColor="#0d0f12" />
+          <stop offset="0" stopColor={theme.ck1[0]} />
+          <stop offset="0.6" stopColor={theme.ck1[1]} />
+          <stop offset="1" stopColor={theme.ck1[2]} />
         </radialGradient>
+        <marker id={`arrow${uid}`} viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" className="moveArrowHead" />
+        </marker>
       </defs>
 
+      <g ref={layer} transform={mirror ? 'translate(970 0) scale(-1 1)' : undefined}>
       <rect x={20 - (p.wide ?? 0)} y={0} width={930 + 2 * (p.wide ?? 0)} height={760} rx={16} fill={ref('wood')} />
       <rect x={LEFT} y={TOP} width={360} height={720} rx={4} fill={ref('felt')} />
       <rect x={RIGHT} y={TOP} width={360} height={720} rx={4} fill={ref('felt')} />
-      <rect x={BAR_X + 4} y={TOP} width={52} height={720} rx={6} fill="#24180f" />
-      <rect x={TRAY_X + 8} y={TOP} width={88} height={720} rx={6} fill="#1f150d" />
+      <rect x={BAR_X + 4} y={TOP} width={52} height={720} rx={6} fill={theme.bar} />
+      <rect x={TRAY_X + 8} y={TOP} width={88} height={720} rx={6} fill={theme.tray} />
       <line x1={TRAY_X + 14} x2={TRAY_X + 90} y1={380} y2={380} stroke="rgba(240,225,200,0.12)" strokeWidth={2} />
       <text x={TRAY_X + 52} y={372} textAnchor="middle" className="trayLabel">{p.names?.[1] ?? 'Monty'}</text>
       <text x={TRAY_X + 52} y={398} textAnchor="middle" className="trayLabel">{p.names?.[0] ?? 'YOU'}</text>
@@ -271,15 +436,7 @@ export function Board(p: Props) {
         return (
           <g key={`hit${n}`} className="hoverable">
             <rect x={x} y={top ? TOP : BOTTOM - 340} width={W} height={340} className="hoverGlow" />
-            <rect
-              x={x}
-              y={top ? TOP : BOTTOM - 340}
-              width={W}
-              height={340}
-              className="hit"
-              data-point={n}
-              onClick={() => (p.targets.has(n) ? p.onTarget(n) : p.onSource(n))}
-            />
+            <rect x={x} y={top ? TOP : BOTTOM - 360} width={W} height={360} className="hit" data-point={n} onClick={() => tap(n)} />
           </g>
         )
       })}
@@ -287,7 +444,7 @@ export function Board(p: Props) {
       {/* bar: bot top half, human bottom half */}
       {pos[1][24] > 0 && checker(BAR_X + 30, 300, 1, 'bar1', pos[1][24] > 1 ? pos[1][24] : undefined)}
       {pos[0][24] > 0 && (
-        <g onClick={() => p.sources.has(BAR) && p.onSource(BAR)} className={p.sources.has(BAR) ? 'clickable' : ''} data-point={BAR}>
+        <g onClick={() => p.sources.has(BAR) && tap(BAR)} className={p.sources.has(BAR) ? 'clickable' : ''} data-point={BAR}>
           {checker(
             BAR_X + 30,
             460,
@@ -299,12 +456,16 @@ export function Board(p: Props) {
         </g>
       )}
 
+      {p.sources.has(BAR) && (
+        <rect x={BAR_X + 4} y={390} width={52} height={330} className="hit" data-point={BAR} onClick={() => tap(BAR)} />
+      )}
+
       {/* borne off */}
       {Array.from({ length: offBot }, (_, k) => (
-        <rect key={`ob${k}`} x={TRAY_X + 17} y={TOP + 10 + k * 16} width={70} height={12} rx={3} fill={ref('ck1')} stroke="#050607" />
+        <rect key={`ob${k}`} x={TRAY_X + 17} y={TOP + 10 + k * 16} width={70} height={12} rx={3} fill={ref('ck1')} stroke={theme.ck1Edge} />
       ))}
       {Array.from({ length: offHuman }, (_, k) => (
-        <rect key={`oh${k}`} x={TRAY_X + 17} y={BOTTOM - 22 - k * 16} width={70} height={12} rx={3} fill={ref('ck0')} stroke="#b9b0a0" />
+        <rect key={`oh${k}`} x={TRAY_X + 17} y={BOTTOM - 22 - k * 16} width={70} height={12} rx={3} fill={ref('ck0')} stroke={theme.ck0Edge} />
       ))}
       {/* a checker borne off slides to the tray before it lands */}
       {p.animate &&
@@ -319,7 +480,7 @@ export function Board(p: Props) {
                 className="slideIn fadeOut"
                 style={{ '--dx': `${sl.dx}px`, '--dy': `${sl.dy}px`, animationDelay: `${sl.delay}ms` } as CSSProperties}
               >
-                <circle cx={x} cy={y} r={R} fill={ref(`ck${pl}`)} stroke={pl === 0 ? '#b9b0a0' : '#050607'} strokeWidth={1.5} />
+                <circle cx={x} cy={y} r={R} fill={ref(`ck${pl}`)} stroke={pl === 0 ? theme.ck0Edge : theme.ck1Edge} strokeWidth={1.5} />
               </g>
             )
           })}
@@ -360,8 +521,39 @@ export function Board(p: Props) {
         </g>
       )}
 
+      {/* the opponent's last move */}
+      {p.lastMove &&
+        p.lastMove.steps.map((st, k) => {
+          const a = arrowEnd(pos, p.lastMove!.player, st.from, true)
+          const b = arrowEnd(pos, p.lastMove!.player, st.to, false)
+          if (!a || !b) return null
+          const mx = (a[0] + b[0]) / 2
+          const my = (a[1] + b[1]) / 2 + (a[1] < 380 ? 60 : -60)
+          return <path key={`arrow${k}`} d={`M${a[0]},${a[1]} Q${mx},${my} ${b[0]},${b[1]}`} className="moveArrow" markerEnd={ref('arrow')} />
+        })}
+
+      {/* a checker being dragged */}
+      {drag?.moved && (
+        <g className="dragGhost">
+          <circle cx={drag.x} cy={drag.y + 4} r={R + 3} fill="rgba(0,0,0,0.35)" />
+          <circle cx={drag.x} cy={drag.y} r={R + 3} fill={ref('ck0')} stroke={theme.ck0Edge} strokeWidth={1.5} />
+        </g>
+      )}
+      </g>
     </svg>
   )
+}
+
+/** Where an arrow for one step starts or ends: `n` in the mover's own numbering. */
+function arrowEnd(pos: Position, player: 0 | 1, n: number, start: boolean): [number, number] | null {
+  if (n === BAR) return [BAR_X + 30, player === 0 ? 460 : 300]
+  if (n === OFF) return [TRAY_X + 52, player === 0 ? BOTTOM - 60 : TOP + 60]
+  if (n < 1 || n > 24) return null
+  const h = player === 0 ? n : 25 - n // human numbering, for drawing
+  const count = pos[player][n - 1] ?? 0
+  // start: the gap the checker left; end: the checker now on top
+  const slot = start ? Math.min(count, 4) : Math.max(0, Math.min(count, 5) - 1)
+  return [pointX(h) + W / 2, slotY(h, slot)]
 }
 
 export function diceFaces(d: Dice): number[] {

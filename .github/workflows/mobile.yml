@@ -1,6 +1,8 @@
 # Builds the phone apps (mobile/, made with Capacitor from the web app in web/).
 # - Android: a debug APK you can install on a phone straight away, attached to each
-#   run under "Artifacts". Runs when the app or the Android project changes.
+#   run under "Artifacts". Runs when the app or the Android project changes. With the
+#   ANDROID_KEYSTORE and ANDROID_KEYSTORE_PASSWORD secrets set, every build is signed
+#   with the same key, so it installs over the last one (mobile/README.md).
 # - iPhone: checks the Xcode project builds for the simulator. macOS runners use up
 #   GitHub's free minutes ten times as fast, so this only runs when started by hand
 #   from the Actions tab. Building for the App Store needs Victor's Apple developer
@@ -20,8 +22,22 @@ on:
 jobs:
   android:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the build number is the number of commits
+      - name: Build number and signing key
+        run: |
+          echo "APP_BUILD=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+          if [ -n "$ANDROID_KEYSTORE" ]; then
+            echo "$ANDROID_KEYSTORE" | base64 -d > "$RUNNER_TEMP/gammonly.jks"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/gammonly.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE isn't set, so this APK has a one-off key and won't install over an earlier one."
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -33,7 +49,7 @@ jobs:
           java-version: 21
       - run: npm ci
         working-directory: web
-      - run: npm run build
+      - run: VITE_APP_BUILD=$APP_BUILD npm run build
         working-directory: web
       - run: npx cap sync android
         working-directory: web

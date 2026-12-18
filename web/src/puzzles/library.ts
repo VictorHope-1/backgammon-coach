@@ -5,7 +5,7 @@ import type { Cube, Dice } from '../game/match'
 import { applyStep, BAR, OFF, type Position, type Side } from '../game/rules'
 
 /** Raw library entry, as written by tools/puzzles/build.py. */
-interface RawPuzzle {
+export interface RawPuzzle {
   id: string
   k: 'm' | 'c' | 't'
   r: number
@@ -79,7 +79,7 @@ function board(s: string): [Side, Side] {
   return [side(s.slice(0, 25)), side(s.slice(25))]
 }
 
-function decode(r: RawPuzzle): Puzzle {
+export function decode(r: RawPuzzle): Puzzle {
   const [opp, mover] = board(r.b)
   if (r.k === 'm') {
     const best = r.mv![0][1]

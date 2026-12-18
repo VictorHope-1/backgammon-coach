@@ -1,0 +1,27 @@
+.settingsPage { display: flex; flex-direction: column; gap: 16px; max-width: 640px; margin: 0 auto; }
+.setCard { padding: 20px; display: flex; flex-direction: column; gap: 4px; }
+.setCard h2 { font-size: 1.05rem; margin: 0 0 8px; }
+.setRow { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 6px 0; cursor: pointer; }
+.setRow + .setRow { border-top: 1px solid var(--border); }
+.setText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.setText small { color: var(--text-3); font-size: 0.8rem; line-height: 1.4; }
+.setFoot { text-align: center; font-size: 0.82rem; }
+.toggleInput { appearance: none; flex: none; width: 46px; height: 28px; border-radius: 14px; background: var(--surface-3); border: 1px solid var(--border-strong);
+  position: relative; cursor: pointer; transition: background 0.15s; margin: 0; }
+.toggleInput::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-2); transition: transform 0.15s, background 0.15s; }
+.toggleInput:checked { background: var(--accent); border-color: var(--accent); }
+.toggleInput:checked::after { transform: translateX(18px); background: #0f1115; }
+.toggleInput:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.themePicker { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 8px; }
+.themePicker button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 6px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font: inherit; font-size: 0.8rem; cursor: pointer; }
+.themePicker button.on { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 2px var(--accent-soft); }
+.themePicker svg { width: 100%; height: auto; border-radius: 4px; }
+.reminderRow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.timeInput { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--radius); height: 40px; padding: 0 10px; }
+@media (max-width: 560px) {
+  .themePicker { grid-template-columns: repeat(3, 1fr); }
+  .setRow:has(.segmented) { flex-wrap: wrap; }
+  .setRow .segmented { margin-left: auto; }
+}
+.setNote { color: var(--warn); font-size: 0.82rem; }
