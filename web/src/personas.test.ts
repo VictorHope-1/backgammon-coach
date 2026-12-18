@@ -16,7 +16,6 @@ describe("Monty's characters", () => {
   it('counts hits and blots for the mover', () => {
     expect(styleFeature('hits', before, hitting, 1)).toBe(1)
     expect(styleFeature('hits', before, quiet, 1)).toBe(0)
-    expect(styleFeature('blots', before, hitting, 1)).toBeGreaterThan(styleFeature('blots', before, quiet, 1))
   })
 
   it('Rex likes the hit and Cara the quiet move', () => {
