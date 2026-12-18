@@ -1,6 +1,6 @@
 // Your account: how you sign in (PIN, password, passkeys), a copy of your data,
 // and deleting the account.
-import { useEffect, useState, type FormEvent } from 'react'
+import { useContext, useEffect, useState, type FormEvent } from 'react'
 import {
   addPasskey,
   changeSecret,
@@ -12,12 +12,13 @@ import {
   type AccountInfo,
 } from '../account'
 import { isNativeApp, siteUrl } from '../platform'
-import { Alert, AppBar, useConfirm } from './ui'
+import { AccountContext, Alert, AppBar, useConfirm } from './ui'
 import './account.css'
 
 const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export default function AccountPage({ onDeleted }: { onDeleted: () => void }) {
+  const { onSignOut } = useContext(AccountContext)
   const [info, setInfo] = useState<AccountInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -65,6 +66,9 @@ export default function AccountPage({ onDeleted }: { onDeleted: () => void }) {
             <section className="card accountCard">
               <h2>{info.username}</h2>
               <p className="muted">Joined {day(info.joined)}.</p>
+              <button className="btn secondary" onClick={onSignOut}>
+                Sign out
+              </button>
             </section>
 
             <section className="card accountCard">

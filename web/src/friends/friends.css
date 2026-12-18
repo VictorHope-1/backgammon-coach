@@ -56,7 +56,7 @@
 .challengeRow .who { flex: 1; }
 .friendsPage { display: flex; flex-direction: column; gap: 16px; max-width: 1100px; margin: 0 auto; }
 .friendsGrid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-@media (max-width: 860px) { .friendsGrid { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .friendsGrid { grid-template-columns: minmax(0, 1fr); } }
 .friendsCol { display: flex; flex-direction: column; gap: 16px; }
 .friendsCard p { margin: 6px 0 0; }
 .seeking { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px; border-radius: var(--radius); background: var(--accent-soft); font-size: 14px; }

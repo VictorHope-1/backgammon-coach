@@ -1,7 +1,8 @@
 // Gammonly app server, for hosting the app for friends.
 //
 // - Serves the built web app (web/dist).
-// - Accounts: username + password; signing up needs the invite code in INVITE_CODE.
+// - Accounts: username + PIN or password, or a passkey; signing up needs the invite
+//   code in INVITE_CODE. The phone apps sign in with a token instead of the cookie.
 // - Saves each player's game history and reviews in SQLite (DATA_DIR/app.db).
 // - Forwards /engine/* to the gnubg engine service for signed-in players only.
 // - Friend games: invite a friend by link or join code, then play live. The server

@@ -675,3 +675,11 @@ a.btn { text-decoration: none; }
 .authSwitch a { color: var(--text-3); }
 .engineStatus.local { color: var(--warn, #e9b949); border-color: rgba(233, 185, 73, 0.35); }
 .engineStatus.local .dot { background: var(--warn, #e9b949); box-shadow: 0 0 0 3px rgba(233, 185, 73, 0.18); }
+/* phones: friend games have a chat and longer match details; keep everything inside the screen */
+@media (max-width: 720px) {
+  .play:not(.puzzlePage):not(.lessonPage) .sidebar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .play:not(.puzzlePage):not(.lessonPage) .sidebar > .chatCard { grid-column: 1 / -1; }
+  .matchInfo { flex-wrap: wrap; gap: 4px 12px; }
+  .play .playerMeta { overflow-wrap: anywhere; }
+}
+@media (max-width: 480px) { .signOutBtn { display: none; } }

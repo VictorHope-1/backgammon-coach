@@ -112,31 +112,33 @@ export default function Progress() {
             </p>
           )}
           {report.areas.length > 0 && (
-            <table className="alts areaTable">
-              <thead>
-                <tr>
-                  <th>Kind of position</th>
-                  <th className="num">Decisions</th>
-                  <th className="num">Mistakes</th>
-                  <th className="num">Error rating</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.areas
-                  .filter((a) => a.decisions >= 3)
-                  .map((a) => (
-                    <tr key={a.key}>
-                      <td>{a.name}</td>
-                      <td className="num">{a.decisions}</td>
-                      <td className="num">{a.errors}</td>
-                      <td className="num">
-                        <span className="prBar" style={{ width: `${Math.min(100, areaPr(a) * 2.5)}%` }} />
-                        {areaPr(a).toFixed(1)}
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
+            <div className="tableScroll">
+              <table className="alts areaTable">
+                <thead>
+                  <tr>
+                    <th>Kind of position</th>
+                    <th className="num">Decisions</th>
+                    <th className="num">Mistakes</th>
+                    <th className="num">Error rating</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.areas
+                    .filter((a) => a.decisions >= 3)
+                    .map((a) => (
+                      <tr key={a.key}>
+                        <td>{a.name}</td>
+                        <td className="num">{a.decisions}</td>
+                        <td className="num">{a.errors}</td>
+                        <td className="num">
+                          <span className="prBar" style={{ width: `${Math.min(100, areaPr(a) * 2.5)}%` }} />
+                          {areaPr(a).toFixed(1)}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
           )}
           {report.puzzleThemes.filter((p) => p.tried >= 5).length > 0 && (
             <>
@@ -229,31 +231,33 @@ function OpponentTable({ matches }: { matches: HistoryMatch[] }) {
   const shown = [...rows.values()].filter((r) => r.list.length > 0)
   if (shown.length === 0) return <div className="empty">Play a match and your results will show up here.</div>
   return (
-    <table className="alts oppTable">
-      <thead>
-        <tr>
-          <th>Opponent</th>
-          <th className="num">Won</th>
-          <th className="num">Lost</th>
-          <th className="num">Unfinished</th>
-          <th>Your accuracy</th>
-        </tr>
-      </thead>
-      <tbody>
-        {shown.map((r) => {
-          const s = combineSummaries(r.list.filter((m) => m.reviewed > 0).map((m) => m.summary[0]))
-          return (
-            <tr key={r.name}>
-              <td>{r.name}</td>
-              <td className="num">{r.won}</td>
-              <td className="num">{r.lost}</td>
-              <td className="num">{r.other}</td>
-              <td>{s.decisions ? <AccuracyBadge s={s} /> : <span className="muted">Not reviewed</span>}</td>
-            </tr>
-          )
-        })}
-      </tbody>
-    </table>
+    <div className="tableScroll">
+      <table className="alts oppTable">
+        <thead>
+          <tr>
+            <th>Opponent</th>
+            <th className="num">Won</th>
+            <th className="num">Lost</th>
+            <th className="num">Unfinished</th>
+            <th>Your accuracy</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((r) => {
+            const s = combineSummaries(r.list.filter((m) => m.reviewed > 0).map((m) => m.summary[0]))
+            return (
+              <tr key={r.name}>
+                <td>{r.name}</td>
+                <td className="num">{r.won}</td>
+                <td className="num">{r.lost}</td>
+                <td className="num">{r.other}</td>
+                <td>{s.decisions ? <AccuracyBadge s={s} /> : <span className="muted">Not reviewed</span>}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
   )
 }
 

@@ -27,3 +27,4 @@
 .progressGrid > .card, .progressPage > .card:not(.coachCard) { padding-bottom: 16px; }
 .progressGrid .lineChart, .progressPage .oppTable, .progressGrid .empty, .progressPage > .card > .empty { margin: 12px 20px 0; }
 .progressPage .oppTable { width: calc(100% - 40px); }
+.tableScroll { overflow-x: auto; max-width: 100%; }

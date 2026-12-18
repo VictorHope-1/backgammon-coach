@@ -127,7 +127,7 @@ function UserMenu() {
           Admin
         </a>
       )}
-      <button className="btn sm ghost" onClick={onSignOut}>
+      <button className="btn sm ghost signOutBtn" onClick={onSignOut}>
         Sign out
       </button>
     </span>
