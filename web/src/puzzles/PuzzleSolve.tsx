@@ -394,7 +394,7 @@ function Answer({ puzzle, result, onNext, onRetry, rated, noMore, mine }: { puzz
   )
 }
 
-function CubeTable({ p, noDoubleRow = true }: { p: CubePuzzle; noDoubleRow?: boolean }) {
+export function CubeTable({ p, noDoubleRow = true }: { p: CubePuzzle; noDoubleRow?: boolean }) {
   const re = p.cube.owner !== -1
   const rows: [string, number][] = [
     ...(noDoubleRow ? [[re ? 'No redouble' : 'No double', p.eval.noDouble] as [string, number]] : []),

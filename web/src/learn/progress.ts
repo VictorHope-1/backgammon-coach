@@ -87,3 +87,6 @@ export function completeLesson(id: string) {
 export function resetLearn() {
   write({ decided: true, done: {}, updatedAt: Date.now() })
 }
+
+/** Asks the play screen to start a practice game (read once by App). */
+export const PRACTICE_FLAG = 'bg-coach-start-practice'

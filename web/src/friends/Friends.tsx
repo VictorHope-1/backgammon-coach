@@ -6,6 +6,7 @@ import { navigate } from '../nav'
 import { addPerson, cancelSeek, challenge, getLadder, listPeople, removePerson, seek, seekStatus, type LadderInfo, type MatchOptions, type Person } from './api'
 import { loadOptions, saveOptions } from './FriendsCard'
 import { clockName, describeOptions, MatchOptionsPicker } from './MatchOptions'
+import { TournamentsCard } from './TournamentsCard'
 import './friends.css'
 
 export default function Friends() {
@@ -157,6 +158,8 @@ export default function Friends() {
                 </div>
               )}
             </section>
+
+            <TournamentsCard people={people} onError={setError} />
 
             <section className="card friendsCard">
               <div className="cardHead">

@@ -82,3 +82,33 @@
 .clockText.low { color: var(--danger); font-weight: 600; }
 .rated { color: var(--accent); }
 .ratingResult { text-align: center; font-weight: 600; font-size: 15px; padding: 6px; border-radius: var(--radius); background: var(--surface-2); }
+
+/* ---------- tournaments ---------- */
+.tournamentPage { display: flex; flex-direction: column; gap: 16px; max-width: 1100px; margin: 0 auto; }
+.tourHead { padding: 20px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.tourHead h1 { margin: 0; font-size: 1.5rem; }
+.tourHead p { margin: 0; }
+.tourWinner { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--accent); font-size: 1.1rem; }
+.bracket { padding: 16px; overflow-x: auto; }
+.bracketCols { display: flex; gap: 16px; min-width: min-content; }
+.bracketCol { display: flex; flex-direction: column; gap: 8px; min-width: 170px; }
+.bracketSlots { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 10px; }
+.tourMatch { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); text-decoration: none; color: var(--text); overflow: hidden; }
+.tourMatch.empty { padding: 14px 10px; color: var(--text-3); font-size: 0.82rem; text-align: center; }
+a.tourMatch:hover { border-color: var(--accent); }
+.tourMatch.yours { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); }
+.tourLine { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; font-size: 0.88rem; }
+.tourLine + .tourLine { border-top: 1px solid var(--border); }
+.tourLine.won { font-weight: 700; }
+.tourLine.lost { color: var(--text-3); }
+.tourPts { font-variant-numeric: tabular-nums; }
+.tourFixtures { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.tourRoundMatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin-top: 6px; }
+.tourCancel { align-self: center; }
+.tourPick { display: flex; flex-wrap: wrap; gap: 6px; }
+.tourPick label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 0.86rem; cursor: pointer; }
+.tourPick label.on { border-color: var(--accent); background: var(--accent-soft); }
+.tourPick input { display: none; }
+.tourList { display: flex; flex-direction: column; }
+.tourForm { display: flex; flex-direction: column; gap: 10px; }
+.tourForm input[type='text'] { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--radius); height: 44px; padding: 0 12px; }

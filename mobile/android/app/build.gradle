@@ -13,8 +13,9 @@ android {
     defaultConfig {
         applicationId "uk.gammonly.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // CI sets these from the number of commits, so every build is newer than the last
+        versionCode((System.getenv("APP_BUILD") ?: "1").toInteger())
+        versionName "1.0." + (System.getenv("APP_BUILD") ?: "0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,7 +23,24 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // One signing key for every build, so a new APK installs over the old one.
+    // CI writes the key from the ANDROID_KEYSTORE secret (see mobile/README.md).
+    // Without it, Android Studio's usual debug key is used.
+    def ks = System.getenv("ANDROID_KEYSTORE_FILE")
+    signingConfigs {
+        if (ks && file(ks).exists()) {
+            gammonly {
+                storeFile file(ks)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias "gammonly"
+                keyPassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (ks && file(ks).exists()) signingConfig signingConfigs.gammonly
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

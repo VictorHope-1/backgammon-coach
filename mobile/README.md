@@ -32,6 +32,36 @@ GitHub builds a debug APK on every push that changes the app: open the
 Artifacts. On an Android phone, open the APK to install it (allow installs from
 your browser or Files app when asked).
 
+## Updating the Android app
+
+Once the signing key below is set up, every merge to `main` also builds the APK and
+puts it on the site at `/android` (with `/android/version.json`). The app checks that
+file when it opens and shows "New version, tap to update"; tapping it opens the
+download page in the phone's browser. Android installs the new APK over the old one
+and keeps everything, as long as both were signed with the same key.
+
+The version number is the number of commits on the branch, so each build is newer
+than the one before.
+
+### The signing key (one-off)
+
+Make a key once and keep it safe (if it's lost, everyone has to uninstall and
+reinstall once to move to a new one):
+
+```
+keytool -genkeypair -keystore gammonly.jks -alias gammonly -keyalg RSA -keysize 2048 \
+  -validity 10000 -dname "CN=Gammonly" -storepass <password> -keypass <password>
+gh secret set ANDROID_KEYSTORE --repo VictorHope-1/backgammon-coach < <(base64 -w0 gammonly.jks)
+gh secret set ANDROID_KEYSTORE_PASSWORD --repo VictorHope-1/backgammon-coach --body '<password>'
+```
+
+On Windows PowerShell, use `[Convert]::ToBase64String([IO.File]::ReadAllBytes("gammonly.jks")) | gh secret set ANDROID_KEYSTORE --repo VictorHope-1/backgammon-coach`.
+
+Without the secrets, the Actions builds still work but each one has its own key, so
+you'd have to uninstall before installing a new one, and the site has no APK.
+
+This key is for installing the APK directly. Google Play uses its own upload key.
+
 The iPhone build check only runs when started by hand (Actions, "Phone apps",
 Run workflow, tick "Also build the iPhone app"), as macOS minutes cost more.
 

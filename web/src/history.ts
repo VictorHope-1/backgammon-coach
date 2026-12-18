@@ -21,9 +21,13 @@ export function setAccount(username: string | null) {
 /** Replace the local copy with the server's history for the signed-in player. */
 export async function pullHistory() {
   if (!account) return
+  const started = Date.now()
   const r = await apiFetch('/api/history')
   if (!r.ok) throw new Error(`history ${r.status}`)
   const list = (await r.json()) as HistoryGame[]
+  // games saved here while the server was answering (the app doesn't wait for it)
+  const have = new Set(list.map((g) => g.id))
+  for (const g of loadHistory()) if (g.savedAt >= started && !have.has(g.id)) list.push(g)
   list.sort((a, b) => a.savedAt - b.savedAt || a.number - b.number)
   writeLocal(list)
 }

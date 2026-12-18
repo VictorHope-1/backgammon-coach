@@ -69,6 +69,8 @@ export interface OnlineGameView {
   chat?: ChatMessage[]
   /** In seat order (seat 0 = player 0). */
   match: MatchState
+  /** Set when this match is part of a tournament. */
+  tournament?: { id: string; name: string }
 }
 
 export interface ChatMessage {
