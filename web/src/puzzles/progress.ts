@@ -26,6 +26,8 @@ export interface Progress {
   updatedAt: number
   /** Your own mistakes replayed as puzzles (puzzles/mine.ts), by puzzle id. */
   mine?: Record<string, MineAttempt>
+  /** Rating after each rated attempt: [time, rating], oldest first (the last 500). */
+  ratingLog?: [number, number][]
 }
 
 export interface MineAttempt {
@@ -139,8 +141,25 @@ export function recordAttempt(p: Puzzle, ok: boolean, rated: boolean, answer?: s
     first: firstTime ? { ...s.first, [p.id]: attempt } : s.first,
     recent: [attempt, ...s.recent].slice(0, 100),
     updatedAt: at,
+    ratingLog: isRated ? [...ratingHistory(s), [at, s.rating + delta] as [number, number]].slice(-500) : s.ratingLog,
   })
   return delta
+}
+
+/**
+ * Your puzzle rating over time. Older progress didn't keep a log, so the start of it is
+ * worked out backwards from your recent attempts.
+ */
+export function ratingHistory(p: Progress = state): [number, number][] {
+  if (p.ratingLog?.length) return p.ratingLog
+  const out: [number, number][] = []
+  let r = p.rating
+  for (const a of p.recent) {
+    if (!a.delta) continue
+    out.push([a.at, r])
+    r -= a.delta
+  }
+  return out.reverse()
 }
 
 /** Record a try at one of your own mistakes. Not rated. */

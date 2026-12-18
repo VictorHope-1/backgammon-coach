@@ -61,8 +61,10 @@ function MainNav() {
         ? 'play'
         : route.page === 'learn' || route.page === 'lesson'
           ? 'learn'
-          : 'puzzles'
-  const tab = (id: string, href: string, icon: 'play' | 'puzzle' | 'book', label: string) => (
+          : route.page === 'progress'
+            ? 'progress'
+            : 'puzzles'
+  const tab = (id: string, href: string, icon: 'play' | 'puzzle' | 'book' | 'chart', label: string) => (
     <a href={href} className={section === id ? 'on' : ''} aria-current={section === id ? 'page' : undefined}>
       <Icon name={icon} size={18} /> <span>{label}</span>
     </a>
@@ -72,6 +74,7 @@ function MainNav() {
       {tab('play', '#/', 'play', 'Play')}
       {tab('puzzles', '#/puzzles', 'puzzle', 'Puzzles')}
       {tab('learn', '#/learn', 'book', 'Learn')}
+      {tab('progress', '#/progress', 'chart', 'Progress')}
     </>
   )
   return (

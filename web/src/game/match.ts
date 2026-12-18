@@ -65,6 +65,8 @@ export interface MatchState {
   level?: BotLevel
   /** Username of the friend this match is against; missing for matches against gnubg. */
   opponent?: string
+  /** One of Monty's characters (personas.ts), when playing one instead of a level. */
+  persona?: string
 }
 
 const rollDie = () => 1 + Math.floor(Math.random() * 6)

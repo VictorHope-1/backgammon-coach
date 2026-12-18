@@ -47,6 +47,8 @@ export interface HistoryGame {
   botLevel?: BotLevel
   /** The friend the match was played against; missing for games against gnubg. */
   opponent?: string
+  /** Monty's character, when the match was against one (personas.ts). */
+  persona?: string
   number: number
   savedAt: number
   /** Match score after this game. */
@@ -116,7 +118,7 @@ export function recordMatch(m: MatchState) {
       }
       continue
     }
-    const h: HistoryGame = { id, matchId, matchLength: m.length, botLevel: m.level, opponent: m.opponent, number: game.number, savedAt: Date.now(), score: m.score, abandoned, game }
+    const h: HistoryGame = { id, matchId, matchLength: m.length, botLevel: m.level, opponent: m.opponent, persona: m.persona, number: game.number, savedAt: Date.now(), score: m.score, abandoned, game }
     list.push(h)
     changed.add(h)
   }
@@ -144,6 +146,7 @@ export interface HistoryMatch {
   matchLength: number
   botLevel?: BotLevel
   opponent?: string
+  persona?: string
   startedAt: number
   games: HistoryGame[]
   /** Final score as far as it got. */
@@ -168,6 +171,7 @@ export function historyByMatch(list = loadHistory()): HistoryMatch[] {
       matchLength: last.matchLength,
       botLevel: last.botLevel,
       opponent: last.opponent,
+      persona: last.persona,
       startedAt: games[0].savedAt,
       games,
       score: last.score,

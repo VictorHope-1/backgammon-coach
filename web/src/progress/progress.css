@@ -1,0 +1,25 @@
+.progressPage { display: flex; flex-direction: column; gap: 16px; max-width: 1100px; margin: 0 auto; }
+.progressGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 860px) { .progressGrid { grid-template-columns: 1fr; } }
+.coachCard { display: flex; flex-direction: column; gap: 12px; }
+.weakList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.weakList li { display: grid; grid-template-columns: 28px 1fr; gap: 12px; align-items: start; }
+.weakList li > div { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.weakList strong { font-size: 15px; }
+.strengths { margin: 0; color: var(--text-2); font-size: 14px; }
+.areaTable td.num { position: relative; }
+.prBar { display: inline-block; height: 6px; border-radius: 3px; background: var(--l-mistake); opacity: 0.55; margin-right: 8px; vertical-align: middle; max-width: 60px; }
+.themeRates { display: flex; flex-wrap: wrap; gap: 8px; }
+.themeRate { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer; text-align: left; font: inherit; font-size: 13px; }
+.themeRate:hover:not(:disabled) { border-color: var(--border-strong); }
+.lineChart svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
+.lcReadout { font-size: 13px; margin-bottom: 4px; min-height: 18px; }
+.lcGrid { stroke: var(--border); stroke-width: 1; }
+.lcTick { fill: var(--text-3); font-size: 11px; font-family: inherit; }
+.lcLine { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.lcRaw { fill: none; stroke: var(--text-3); stroke-width: 1; stroke-opacity: 0.6; }
+.lcDot { fill: var(--text-2); stroke: var(--surface); stroke-width: 2; }
+.lcDot.on { fill: var(--accent); }
+.lcCursor { stroke: var(--text-3); stroke-width: 1; }
+.oppTable td, .oppTable th { white-space: nowrap; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
