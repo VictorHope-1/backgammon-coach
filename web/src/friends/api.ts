@@ -60,6 +60,8 @@ export const joinFriendGame = (code: string) => call<{ id: string }>('/api/frien
 export const sendAction = (id: string, version: number, action: OnlineAction) =>
   call<OnlineGameView>(`/api/friends/games/${encodeURIComponent(id)}/actions`, { method: 'POST', json: { version, action } })
 
+export const startRematch = (id: string) => call<{ id: string }>(`/api/friends/games/${encodeURIComponent(id)}/rematch`, { method: 'POST' })
+
 export const eventsUrl = (id: string) => `/api/friends/games/${encodeURIComponent(id)}/events`
 
 export function inviteLink(code: string): string {

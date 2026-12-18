@@ -28,6 +28,8 @@ jobs:
       - run: npm run build
         working-directory: web
       - run: node --check server/server.mjs
+      - run: npm run test:server
+        working-directory: web
 
   deploy:
     needs: test

@@ -52,6 +52,8 @@ export interface OnlineGameView {
   version: number
   /** Set when a player abandoned the match. */
   abandonedBy?: Seat
+  /** The rematch, once either player has asked for one. */
+  rematchId?: string
   /** In seat order (seat 0 = player 0). */
   match: MatchState
 }

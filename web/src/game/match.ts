@@ -44,6 +44,8 @@ export interface GameState {
   openingDice?: Dice
   result?: GameResult
   log: LogEntry[]
+  /** How many times the player asked Monty for a hint during this game. */
+  hints?: number
 }
 
 export interface MatchState {

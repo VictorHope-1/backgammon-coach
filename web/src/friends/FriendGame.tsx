@@ -13,7 +13,7 @@ import { pipCount, stepsToText } from '../game/rules'
 import { recordMatch } from '../history'
 import { navigate } from '../nav'
 import { useMoveInput } from '../useMoveInput'
-import { ApiError, cancelInvite, eventsUrl, getFriendGame, sendAction } from './api'
+import { ApiError, cancelInvite, eventsUrl, getFriendGame, sendAction, startRematch } from './api'
 import { InvitePanel } from './InvitePanel'
 
 const NO_MOVE_PAUSE_MS = 1500
@@ -253,7 +253,29 @@ export default function FriendGame({ id }: { id: string }) {
       )}
       {(g.phase === 'matchOver' || abandoned) && (
         <>
-          <a className="btn primary lg block" href="#/">
+          {view.rematchId ? (
+            <a className="btn primary lg block" href={`#/friend/${view.rematchId}`}>
+              <Icon name="play" /> Go to the rematch
+            </a>
+          ) : (
+            <button
+              className="btn primary lg block"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  const { id: next } = await startRematch(view.id)
+                  navigate({ page: 'friend', id: next })
+                } catch (e) {
+                  setError((e as Error).message)
+                  setBusy(false)
+                }
+              }}
+            >
+              <Icon name="play" /> Rematch
+            </button>
+          )}
+          <a className="btn secondary lg block" href="#/">
             Back to Play
           </a>
           {finishedGames.length > 0 && (
@@ -407,7 +429,10 @@ function statusText(m: MatchState, opp: string, v: OnlineGameView): [string, str
   const score = `Final score ${m.score[0]}–${m.score[1]}.`
   if (v.abandonedBy !== undefined)
     return [v.abandonedBy === v.seat ? 'You abandoned the match' : `${opp} abandoned the match`, 'You can still review the games.']
-  if (g.phase === 'matchOver') return m.winner === 0 ? ['You won the match!', score] : [`${opp} won the match`, score]
+  if (g.phase === 'matchOver') {
+    const again = v.rematchId ? ` A rematch is ready.` : ''
+    return m.winner === 0 ? ['You won the match!', score + again] : [`${opp} won the match`, score + again]
+  }
   if (g.phase === 'gameOver' && g.result) {
     const who = g.result.winner === 0 ? 'You win' : `${opp} wins`
     const how = g.result.dropped ? 'Double passed.' : g.result.kind === 3 ? 'Backgammon.' : g.result.kind === 2 ? 'Gammon.' : ''

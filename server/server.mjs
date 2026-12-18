@@ -96,6 +96,14 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS friend_games_guest ON friend_games (guest_id);
 `)
 
+/** Add a column to an existing table if an older database doesn't have it yet. */
+function addColumn(table, column, type) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all()
+  if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+}
+// the game a rematch was started as, so the other player can follow it
+addColumn('friend_games', 'rematch_id', 'TEXT')
+
 const q = {
   adminUsers: db.prepare(
     `SELECT users.username AS username, users.created_at AS joined,
@@ -141,8 +149,9 @@ const q = {
      WHERE f.host_id = ? OR f.guest_id = ? ORDER BY f.updated_at DESC LIMIT 50`,
   ),
   addFriendGame: db.prepare(
-    'INSERT INTO friend_games (id, code, host_id, state, version, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)',
+    'INSERT INTO friend_games (id, code, host_id, guest_id, state, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)',
   ),
+  setRematch: db.prepare('UPDATE friend_games SET rematch_id = ?, version = version + 1 WHERE id = ? AND rematch_id IS NULL'),
   joinFriendGame: db.prepare(
     'UPDATE friend_games SET guest_id = ?, version = version + 1, updated_at = ? WHERE id = ? AND guest_id IS NULL',
   ),
@@ -463,6 +472,7 @@ function viewOf(row, seat) {
     online: [isOnline(row.id, row.host_id), row.guest_id !== null && isOnline(row.id, row.guest_id)],
     version: row.version,
     abandonedBy: row.abandoned_by ?? undefined,
+    rematchId: row.rematch_id ?? undefined,
     match: JSON.parse(row.state),
   }
 }
@@ -509,7 +519,7 @@ async function friends(req, res, path, user, ip) {
     if (mine.length >= MAX_OPEN_GAMES) return send(res, 429, { error: 'You have too many games going. Finish or cancel some first.' })
     const id = randomBytes(9).toString('base64url')
     const now = Date.now()
-    q.addFriendGame.run(id, newCode(), user.id, JSON.stringify(online.newOnlineMatch(id, length)), now, now)
+    q.addFriendGame.run(id, newCode(), user.id, null, JSON.stringify(online.newOnlineMatch(id, length)), now, now)
     return send(res, 200, viewOf(q.friendGame.get(id), 0))
   }
 
@@ -530,7 +540,7 @@ async function friends(req, res, path, user, ip) {
     return send(res, 200, { id: row.id })
   }
 
-  const m = /^\/api\/friends\/games\/([A-Za-z0-9_-]{1,40})(\/events|\/actions)?$/.exec(path)
+  const m = /^\/api\/friends\/games\/([A-Za-z0-9_-]{1,40})(\/events|\/actions|\/rematch)?$/.exec(path)
   if (!m) return send(res, 404, { error: 'not found' })
   const id = m[1]
   const row = q.friendGame.get(id)
@@ -570,6 +580,26 @@ async function friends(req, res, path, user, ip) {
       else broadcast(id)
     })
     return
+  }
+
+  // a new match against the same friend, both already seated; the other player is
+  // told through the old game, so both screens can jump to it
+  if (m[2] === '/rematch' && req.method === 'POST') {
+    const over = row.abandoned_by !== null || JSON.parse(row.state).game.phase === 'matchOver'
+    if (!over || row.guest_id === null) return send(res, 409, { error: 'Finish this match first.' })
+    if (row.rematch_id && q.friendGame.get(row.rematch_id)) return send(res, 200, { id: row.rematch_id })
+    const id2 = randomBytes(9).toString('base64url')
+    const now = Date.now()
+    const opponent = seat === 0 ? row.guest_id : row.host_id
+    const length = JSON.parse(row.state).length
+    q.addFriendGame.run(id2, newCode(), user.id, opponent, JSON.stringify(online.newOnlineMatch(id2, length)), now, now)
+    if (q.setRematch.run(id2, id).changes === 0) {
+      // the other player asked at the same moment: use theirs
+      q.dropFriendGame.run(id2)
+      return send(res, 200, { id: q.friendGame.get(id).rematch_id })
+    }
+    broadcast(id)
+    return send(res, 200, { id: id2 })
   }
 
   if (m[2] === '/actions' && req.method === 'POST') {

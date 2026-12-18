@@ -9,7 +9,7 @@ import { AccountContext, Alert, AppBar, Icon, useConfirm } from './components/ui
 import { FriendsCard } from './friends/FriendsCard'
 import { accuracy, combineSummaries, performanceRating, ratingName } from './game/review'
 import { deleteMatch, historyByMatch, loadHistory, matchIdOf, recordMatch, type HistoryMatch } from './history'
-import { engineHealthy, rankMoves } from './engine'
+import { engineHealthy, evaluateCube, rankMoves } from './engine'
 import { PRACTICE_FLAG } from './learn/Learn'
 import { completeLesson } from './learn/progress'
 import {
@@ -92,7 +92,7 @@ export default function App({ user }: AppProps) {
   }, [])
 
   const [hint, setHint] = useState<string | null>(null)
-  useEffect(() => setHint(null), [match?.game.dice, match?.game.turn])
+  useEffect(() => setHint(null), [match?.game.dice, match?.game.turn, match?.game.phase])
   useEffect(() => {
     if (match?.practice && match.game.phase === 'matchOver') completeLesson('practice')
   }, [match?.practice, match?.game.phase])
@@ -140,6 +140,37 @@ export default function App({ user }: AppProps) {
 
   const resetMove = input.reset
 
+  // Hints: in practice games and casual games against Monty. Each one is counted on
+  // the game, so your history shows which games you had help with.
+  const hintable =
+    !!g &&
+    !thinking &&
+    ((humanMoving && !noMoves) ||
+      (g.phase === 'preRoll' && g.turn === HUMAN && !!match && canDouble(match)) ||
+      (g.phase === 'doubled' && g.turn === BOT))
+  const askHint = async () => {
+    if (!match || !g) return
+    setHint('…')
+    try {
+      let text: string
+      if (g.phase === 'moving' && g.dice) {
+        const best = await rankMoves(match, HUMAN, g.dice, 2)
+        text = `Monty plays ${best[0]?.move ?? 'no move'}`
+      } else if (g.phase === 'preRoll') {
+        const c = await evaluateCube(match, HUMAN, 2)
+        text = Math.min(c.doubleTake, c.doubleDrop) > c.noDouble ? 'Monty would double here.' : "Monty wouldn't double yet. Just roll."
+      } else {
+        const c = await evaluateCube(match, BOT, 2)
+        text = c.doubleTake <= c.doubleDrop ? 'Monty would take.' : 'Monty would pass.'
+      }
+      setHint(text)
+      if (!match.practice) setMatch((cur) => (cur && cur.game === g ? { ...cur, game: { ...cur.game, hints: (cur.game.hints ?? 0) + 1 } } : cur))
+    } catch {
+      setHint(null)
+      setError("Couldn't get a hint. Monty may be offline.")
+    }
+  }
+
   const act = (fn: (m: MatchState) => MatchState) => {
     if (!match) return
     try {
@@ -167,7 +198,7 @@ export default function App({ user }: AppProps) {
           historyId={reviewed.id}
           engineOk={engineOk}
           names={reviewed.opponent ? ['You', reviewed.opponent] : undefined}
-          subtitle={`${reviewed.matchLength}-point match · ${formatDate(reviewed.savedAt)}`}
+          subtitle={`${reviewed.matchLength}-point match · ${formatDate(reviewed.savedAt)}${reviewed.game.hints ? ` · you used ${reviewed.game.hints} hint${reviewed.game.hints > 1 ? 's' : ''}` : ''}`}
           onClose={() => {
             setReviewing(null)
             setHistoryVersion((v) => v + 1)
@@ -258,27 +289,15 @@ export default function App({ user }: AppProps) {
         </button>
       </div>
     )}
-    {match.practice && humanMoving && !noMoves && (
+    {hintable && (
       <div className="practiceHint">
         {hint ? (
           <span>
-            <Icon name="bulb" /> Monty plays <strong className="mono">{hint}</strong>
+            <Icon name="bulb" /> {hint}
           </span>
         ) : (
-          <button
-            className="btn ghost sm"
-            onClick={async () => {
-              setHint('…')
-              try {
-                const best = await rankMoves(match, HUMAN, g.dice!, 0)
-                setHint(best[0]?.move ?? 'no move')
-              } catch {
-                setHint(null)
-                setError("Couldn't get a hint. Monty may be offline.")
-              }
-            }}
-          >
-            <Icon name="bulb" /> Show me Monty's move
+          <button className="btn ghost sm" onClick={askHint}>
+            <Icon name="bulb" /> {humanMoving ? "Show me Monty's move" : g.phase === 'doubled' ? 'Should I take?' : 'Should I double?'}
           </button>
         )}
       </div>
@@ -314,8 +333,19 @@ export default function App({ user }: AppProps) {
     )}
     {g.phase === 'matchOver' && (
       <>
+        {!match.practice && (
+          <button
+            className="btn primary lg block"
+            onClick={() => {
+              setReviewing(null)
+              setMatch(newMatch(match.length, match.level))
+            }}
+          >
+            <Icon name="play" /> Rematch
+          </button>
+        )}
         <button
-          className="btn primary lg block"
+          className={`btn ${match.practice ? 'primary' : 'secondary'} lg block`}
           onClick={() => {
             setReviewing(null)
             setMatch(null)
@@ -730,7 +760,10 @@ function Home({ onStart, engineOk, history, onReview, onDelete }: HomeProps) {
                         {h.games.map((x) => (
                           <div key={x.id} className="historyGame">
                             <span className="gname">Game {x.number}</span>
-                            <span className="muted">{gameResult(x)}</span>
+                            <span className="muted">
+                              {gameResult(x)}
+                              {!!x.game.hints && ` · ${x.game.hints} hint${x.game.hints > 1 ? 's' : ''}`}
+                            </span>
                             <span>{x.review ? <AccuracyBadge s={x.review.summary[0]} /> : <span className="muted">Not reviewed yet</span>}</span>
                             <button className={`btn sm ${x.review ? 'secondary' : 'primary'}`} onClick={() => onReview(x.id)}>
                               {x.review ? 'Open review' : 'Review'}
