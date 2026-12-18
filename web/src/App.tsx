@@ -602,6 +602,7 @@ function formatDate(t: number) {
 
 function matchOutcome(h: HistoryMatch): { text: string; tone: 'won' | 'lost' | 'neutral' } {
   const [you, bot] = h.score
+  if (h.timedOut !== undefined) return h.timedOut === 0 ? { text: 'Lost on time', tone: 'lost' } : { text: 'Won on time', tone: 'won' }
   if (h.abandoned) return { text: 'Abandoned', tone: 'neutral' }
   if (you >= h.matchLength) return { text: 'Won', tone: 'won' }
   if (bot >= h.matchLength) return { text: 'Lost', tone: 'lost' }

@@ -1,5 +1,5 @@
 // Talking to the server about friend games (server/server.mjs, /api/friends/*).
-import type { OnlineAction, OnlineGameView } from '../game/online'
+import type { ClockControl, OnlineAction, OnlineGameView } from '../game/online'
 
 export interface FriendGameSummary {
   id: string
@@ -13,7 +13,33 @@ export interface FriendGameSummary {
   over: boolean
   abandoned: boolean
   yourTurn: boolean
+  rated: boolean
+  clock: ClockControl
+  /** A friend challenged you and nobody has moved yet. */
+  challenge: boolean
+  challengeSent: boolean
   updatedAt: number
+}
+
+export interface MatchOptions {
+  length: number
+  clock: ClockControl
+  rated: boolean
+}
+
+export interface Person {
+  username: string
+  rating: number
+  ratedMatches: number
+  wins: number
+  losses: number
+  lastPlayed: number | null
+}
+
+export interface LadderInfo {
+  players: { username: string; rating: number; matches: number }[]
+  you: { username: string; rating: number; matches: number }
+  seeks: { username: string; rating: number; length: number; clock: ClockControl; mine: boolean; at: number }[]
 }
 
 export interface InviteInfo {
@@ -52,7 +78,7 @@ async function call<T>(path: string, init?: RequestInit & { json?: unknown }): P
 }
 
 export const listFriendGames = () => call<FriendGameSummary[]>('/api/friends/games')
-export const createFriendGame = (length: number) => call<OnlineGameView>('/api/friends/games', { method: 'POST', json: { length } })
+export const createFriendGame = (o: MatchOptions) => call<OnlineGameView>('/api/friends/games', { method: 'POST', json: o })
 export const getFriendGame = (id: string) => call<OnlineGameView>(`/api/friends/games/${encodeURIComponent(id)}`)
 export const cancelInvite = (id: string) => call<{ ok: true }>(`/api/friends/games/${encodeURIComponent(id)}`, { method: 'DELETE' })
 export const inviteInfo = (code: string) => call<InviteInfo>(`/api/friends/invite/${encodeURIComponent(code)}`)
@@ -61,6 +87,17 @@ export const sendAction = (id: string, version: number, action: OnlineAction) =>
   call<OnlineGameView>(`/api/friends/games/${encodeURIComponent(id)}/actions`, { method: 'POST', json: { version, action } })
 
 export const startRematch = (id: string) => call<{ id: string }>(`/api/friends/games/${encodeURIComponent(id)}/rematch`, { method: 'POST' })
+
+export const sendChat = (id: string, text: string) => call<OnlineGameView>(`/api/friends/games/${encodeURIComponent(id)}/chat`, { method: 'POST', json: { text } })
+export const declineGame = (id: string) => call<{ ok: true }>(`/api/friends/games/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const listPeople = () => call<Person[]>('/api/friends/people')
+export const addPerson = (username: string) => call<{ username: string }>('/api/friends/people', { method: 'POST', json: { username } })
+export const removePerson = (username: string) => call<{ ok: true }>(`/api/friends/people/${encodeURIComponent(username)}`, { method: 'DELETE' })
+export const challenge = (username: string, o: MatchOptions) => call<{ id: string }>('/api/friends/challenge', { method: 'POST', json: { username, ...o } })
+export const getLadder = () => call<LadderInfo>('/api/ladder')
+export const seek = (o: { length: number; clock: ClockControl }) => call<{ waiting?: boolean; gameId?: string }>('/api/ladder/seek', { method: 'POST', json: o })
+export const seekStatus = () => call<{ waiting?: boolean; gameId?: string; length?: number; clock?: ClockControl }>('/api/ladder/seek')
+export const cancelSeek = () => call<{ ok: true }>('/api/ladder/seek', { method: 'DELETE' })
 
 export const eventsUrl = (id: string) => `/api/friends/games/${encodeURIComponent(id)}/events`
 

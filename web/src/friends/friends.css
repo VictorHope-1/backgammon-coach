@@ -45,3 +45,40 @@
 .switch.on { background: var(--accent-strong); border-color: var(--accent-strong); }
 .switch.on span { transform: translateX(18px); background: #fff; }
 .switch:disabled { opacity: 0.6; cursor: default; }
+
+.friendsHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.matchOptions { display: flex; flex-direction: column; gap: 8px; }
+.friendLengths.clocks button { font-size: 13px; }
+.optionHint { font-size: 13px; }
+.ratedToggle { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); }
+.ratedToggle input { accent-color: var(--accent); width: 16px; height: 16px; }
+.challengeRow { border-color: var(--accent); }
+.challengeRow .who { flex: 1; }
+.friendsPage { display: flex; flex-direction: column; gap: 16px; max-width: 1100px; margin: 0 auto; }
+.friendsGrid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .friendsGrid { grid-template-columns: 1fr; } }
+.friendsCol { display: flex; flex-direction: column; gap: 16px; }
+.friendsCard p { margin: 6px 0 0; }
+.seeking { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px; border-radius: var(--radius); background: var(--accent-soft); font-size: 14px; }
+.spinner.small { width: 18px; height: 18px; border-width: 2px; }
+.joinRow.plain input { letter-spacing: normal; text-transform: none; }
+.personRow { display: grid; grid-template-columns: 32px 1fr auto auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border); }
+.personRow .who { display: flex; flex-direction: column; min-width: 0; }
+.challengeBox { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+.ladderCard { padding: 16px; }
+.ladderNote { font-size: 12px; margin: 12px 0 0; }
+.chatCard { padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.chatList { max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.chatMsg { display: flex; flex-direction: column; max-width: 85%; padding: 6px 10px; border-radius: 10px; background: var(--surface-2); }
+.chatMsg.mine { align-self: flex-end; background: var(--accent-soft); }
+.chatWho { font-size: 11px; color: var(--text-3); }
+.chatText { overflow-wrap: anywhere; }
+.chatQuick { display: flex; flex-wrap: wrap; gap: 6px; }
+.chatQuick .chip { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-2); cursor: pointer; width: auto; height: auto; }
+.chatQuick .chip:hover:not(:disabled) { color: var(--text); border-color: var(--text-3); }
+.chatForm { display: flex; gap: 6px; }
+.chatForm input { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: var(--text); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); height: 34px; padding: 0 10px; }
+.clockText { font-variant-numeric: tabular-nums; }
+.clockText.low { color: var(--danger); font-weight: 600; }
+.rated { color: var(--accent); }
+.ratingResult { text-align: center; font-weight: 600; font-size: 15px; padding: 6px; border-radius: var(--radius); background: var(--surface-2); }

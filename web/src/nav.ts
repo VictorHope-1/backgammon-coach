@@ -14,6 +14,7 @@ export type Route =
   | { page: 'mine'; id?: string }
   | { page: 'admin' }
   | { page: 'progress' }
+  | { page: 'friends' }
   | { page: 'analyse'; code?: string }
   | { page: 'friend'; id: string }
   | { page: 'join'; code: string }
@@ -22,6 +23,7 @@ export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean)
   if (parts[0] === 'admin') return { page: 'admin' }
   if (parts[0] === 'progress') return { page: 'progress' }
+  if (parts[0] === 'friends') return { page: 'friends' }
   if (parts[0] === 'analyse') return { page: 'analyse', code: parts[1] ? decodeURIComponent(parts[1]) : undefined }
   if (parts[0] === 'friend' && parts[1]) return { page: 'friend', id: decodeURIComponent(parts[1]) }
   if (parts[0] === 'join' && parts[1]) return { page: 'join', code: decodeURIComponent(parts[1]) }
@@ -38,6 +40,7 @@ export function href(r: Route): string {
   if (r.page === 'play') return '#/'
   if (r.page === 'admin') return '#/admin'
   if (r.page === 'progress') return '#/progress'
+  if (r.page === 'friends') return '#/friends'
   if (r.page === 'analyse') return r.code ? `#/analyse/${encodeURIComponent(r.code)}` : '#/analyse'
   if (r.page === 'friend') return `#/friend/${encodeURIComponent(r.id)}`
   if (r.page === 'join') return `#/join/${encodeURIComponent(r.code)}`

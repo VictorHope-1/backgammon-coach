@@ -23,3 +23,7 @@
 .lcCursor { stroke: var(--text-3); stroke-width: 1; }
 .oppTable td, .oppTable th { white-space: nowrap; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.coachCard { padding: 16px 20px; }
+.progressGrid > .card, .progressPage > .card:not(.coachCard) { padding-bottom: 16px; }
+.progressGrid .lineChart, .progressPage .oppTable, .progressGrid .empty, .progressPage > .card > .empty { margin: 12px 20px 0; }
+.progressPage .oppTable { width: calc(100% - 40px); }

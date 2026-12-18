@@ -12,6 +12,7 @@ import Learn, { Welcome } from './learn/Learn'
 import Admin from './components/Admin'
 import Progress from './progress/Progress'
 import Analysis from './analysis/Analysis'
+import Friends from './friends/Friends'
 import FriendGame from './friends/FriendGame'
 import JoinGame from './friends/JoinGame'
 import { decide, getLearn, setLearnAccount, useLearn } from './learn/progress'
@@ -69,7 +70,7 @@ export default function Root() {
   }
   return (
     <AccountContext.Provider value={{ user, admin, onSignOut }}>
-      {route.page === 'play' || ((route.page === 'friend' || route.page === 'join') && !user) ? (
+      {route.page === 'play' || ((route.page === 'friend' || route.page === 'join' || route.page === 'friends') && !user) ? (
         <App key={user ?? 'local'} user={user} />
       ) : route.page === 'friend' && user ? (
         <FriendGame key={route.id} id={route.id} />
@@ -79,6 +80,8 @@ export default function Root() {
         <Admin />
       ) : route.page === 'progress' ? (
         <Progress />
+      ) : route.page === 'friends' && user ? (
+        <Friends />
       ) : route.page === 'analyse' ? (
         <Analysis key={route.code ?? ""} code={route.code} />
       ) : route.page === 'learn' || route.page === 'lesson' ? (

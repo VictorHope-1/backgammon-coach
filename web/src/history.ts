@@ -55,6 +55,8 @@ export interface HistoryGame {
   score: [number, number]
   /** Set when the match was abandoned during this game. */
   abandoned?: boolean
+  /** Set on the last game when a player ran out of time (friend games with a clock). */
+  timedOut?: 0 | 1
   game: GameState
   review?: GameReview
 }
@@ -116,9 +118,14 @@ export function recordMatch(m: MatchState) {
         existing.abandoned = abandoned
         changed.add(existing)
       }
+      const timedOut = game.number === lastNumber ? m.timedOut : undefined
+      if (existing.timedOut !== timedOut) {
+        existing.timedOut = timedOut
+        changed.add(existing)
+      }
       continue
     }
-    const h: HistoryGame = { id, matchId, matchLength: m.length, botLevel: m.level, opponent: m.opponent, persona: m.persona, number: game.number, savedAt: Date.now(), score: m.score, abandoned, game }
+    const h: HistoryGame = { id, matchId, matchLength: m.length, botLevel: m.level, opponent: m.opponent, persona: m.persona, number: game.number, savedAt: Date.now(), score: m.score, abandoned, timedOut: game.number === lastNumber ? m.timedOut : undefined, game }
     list.push(h)
     changed.add(h)
   }
@@ -152,6 +159,8 @@ export interface HistoryMatch {
   /** Final score as far as it got. */
   score: [number, number]
   abandoned: boolean
+  /** Who ran out of time, if anyone. */
+  timedOut?: 0 | 1
   /** Summary per player over the games that have been reviewed. */
   reviewed: number
   summary: [PlayerSummary, PlayerSummary]
@@ -176,6 +185,7 @@ export function historyByMatch(list = loadHistory()): HistoryMatch[] {
       games,
       score: last.score,
       abandoned: games.some((x) => x.abandoned),
+      timedOut: last.timedOut,
       reviewed: reviews.length,
       summary: [combineSummaries(reviews.map((r) => r.summary[0])), combineSummaries(reviews.map((r) => r.summary[1]))],
     })

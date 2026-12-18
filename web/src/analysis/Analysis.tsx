@@ -150,10 +150,10 @@ export default function Analysis({ code }: { code?: string }) {
             <div className="reviewToolbar boardFrame editTools">
               <div className="segmented" role="radiogroup" aria-label="What a tap does">
                 <button className={brush === 0 ? 'on' : ''} onClick={() => setBrush(0)}>
-                  <span className="chip p0" /> Add yours
+                  <span className="colourDot p0" /> Add yours
                 </button>
                 <button className={brush === 1 ? 'on' : ''} onClick={() => setBrush(1)}>
-                  <span className="chip p1" /> Add theirs
+                  <span className="colourDot p1" /> Add theirs
                 </button>
                 <button className={brush === 'erase' ? 'on' : ''} onClick={() => setBrush('erase')}>
                   Remove

@@ -255,6 +255,7 @@ export function flipMatch(m: MatchState): MatchState {
     game: flipGame(m.game),
     games: m.games.map(flipGame),
     winner: m.winner === undefined ? undefined : other(m.winner),
+    timedOut: m.timedOut === undefined ? undefined : other(m.timedOut),
   }
 }
 

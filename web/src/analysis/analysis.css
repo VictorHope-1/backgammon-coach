@@ -4,9 +4,9 @@
 .editHit:hover { fill: rgba(255, 255, 255, 0.06); }
 .editTools { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .editTools .segmented button { display: inline-flex; align-items: center; gap: 6px; }
-.chip { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1px solid var(--border-strong); }
-.chip.p0 { background: #ece5d6; }
-.chip.p1 { background: #25292f; }
+.colourDot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1px solid var(--border-strong); }
+.colourDot.p0 { background: #ece5d6; }
+.colourDot.p1 { background: #25292f; }
 .btnRow.tight { gap: 4px; }
 .editHelp { font-size: 13px; margin: 8px 2px 0; }
 .analysisSetup { display: flex; flex-direction: column; gap: 12px; padding: 16px; }

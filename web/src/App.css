@@ -666,3 +666,5 @@ a.btn { text-decoration: none; }
 .mineWhat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mineWhat strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .personaAbout { margin: 8px 0 0; font-size: 14px; max-width: 640px; }
+/* card headings inside cards that already have their own padding */
+.friendsCard > .cardHead, .ladderCard > .cardHead, .verdict > .cardHead, .shareCard > .cardHead, .analysisSetup > .cardHead, .coachCard > .cardHead { padding: 0 0 10px; }
