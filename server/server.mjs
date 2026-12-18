@@ -48,6 +48,7 @@ mkdirSync(DATA_DIR, { recursive: true })
 const db = new DatabaseSync(join(DATA_DIR, 'app.db'))
 db.exec(`
   PRAGMA journal_mode = WAL;
+  PRAGMA foreign_keys = ON;
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -104,6 +105,40 @@ function addColumn(table, column, type) {
 }
 // the game a rematch was started as, so the other player can follow it
 addColumn('friend_games', 'rematch_id', 'TEXT')
+// ratings (FIBS-style, see web/src/game/online.ts), clocks, chat, friends and the ladder
+addColumn('users', 'rating', `REAL NOT NULL DEFAULT ${online.START_RATING}`)
+addColumn('users', 'experience', 'INTEGER NOT NULL DEFAULT 0')
+addColumn('users', 'rated_matches', 'INTEGER NOT NULL DEFAULT 0')
+addColumn('friend_games', 'rated', 'INTEGER NOT NULL DEFAULT 0')
+addColumn('friend_games', 'clock', 'TEXT')
+addColumn('friend_games', 'rating_change', 'TEXT')
+addColumn('friend_games', 'challenged', 'INTEGER NOT NULL DEFAULT 0')
+db.exec(`
+  CREATE TABLE IF NOT EXISTS friends (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    friend_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    wins INTEGER NOT NULL DEFAULT 0,
+    losses INTEGER NOT NULL DEFAULT 0,
+    last_played INTEGER,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, friend_id)
+  );
+  CREATE TABLE IF NOT EXISTS chat (
+    id INTEGER PRIMARY KEY,
+    game_id TEXT NOT NULL REFERENCES friend_games(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS chat_game ON chat (game_id, id);
+  CREATE TABLE IF NOT EXISTS seeks (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    length INTEGER NOT NULL,
+    clock TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    game_id TEXT
+  );
+`)
 db.exec(`
   CREATE TABLE IF NOT EXISTS push_subs (
     endpoint TEXT PRIMARY KEY,
@@ -160,14 +195,37 @@ const q = {
      WHERE f.host_id = ? OR f.guest_id = ? ORDER BY f.updated_at DESC LIMIT 50`,
   ),
   addFriendGame: db.prepare(
-    'INSERT INTO friend_games (id, code, host_id, guest_id, state, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)',
+    'INSERT INTO friend_games (id, code, host_id, guest_id, state, version, created_at, updated_at, rated, clock, challenged) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)',
   ),
+  userById: db.prepare('SELECT id, username, rating, experience, rated_matches FROM users WHERE id = ?'),
+  setRating: db.prepare('UPDATE users SET rating = ?, experience = experience + ?, rated_matches = rated_matches + 1 WHERE id = ?'),
+  setRatingChange: db.prepare('UPDATE friend_games SET rating_change = ? WHERE id = ? AND rating_change IS NULL'),
+  clockedGames: db.prepare(`SELECT id FROM friend_games WHERE clock IS NOT NULL AND json_extract(clock, '$.running') IS NOT NULL`),
+  addFriend: db.prepare('INSERT INTO friends (user_id, friend_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING'),
+  dropFriend: db.prepare('DELETE FROM friends WHERE user_id = ? AND friend_id = ?'),
+  friendResult: db.prepare('UPDATE friends SET wins = wins + ?, losses = losses + ?, last_played = ? WHERE user_id = ? AND friend_id = ?'),
+  friendsOf: db.prepare(
+    `SELECT u.username AS username, u.rating AS rating, u.rated_matches AS ratedMatches, f.wins AS wins, f.losses AS losses, f.last_played AS lastPlayed
+     FROM friends f JOIN users u ON u.id = f.friend_id WHERE f.user_id = ? ORDER BY COALESCE(f.last_played, f.created_at) DESC`,
+  ),
+  chatOf: db.prepare('SELECT user_id, text, at FROM (SELECT * FROM chat WHERE game_id = ? ORDER BY id DESC LIMIT 50) ORDER BY id'),
+  addChat: db.prepare('INSERT INTO chat (game_id, user_id, text, at) VALUES (?, ?, ?, ?)'),
+  ladder: db.prepare('SELECT username, rating, rated_matches AS matches FROM users WHERE rated_matches > 0 ORDER BY rating DESC LIMIT 200'),
+  seekOf: db.prepare('SELECT * FROM seeks WHERE user_id = ?'),
+  openSeeks: db.prepare(
+    'SELECT s.*, u.username AS username, u.rating AS rating FROM seeks s JOIN users u ON u.id = s.user_id WHERE s.game_id IS NULL AND s.created_at > ? ORDER BY s.created_at',
+  ),
+  addSeek: db.prepare(
+    'INSERT INTO seeks (user_id, length, clock, created_at, game_id) VALUES (?, ?, ?, ?, NULL) ON CONFLICT (user_id) DO UPDATE SET length = excluded.length, clock = excluded.clock, created_at = excluded.created_at, game_id = NULL',
+  ),
+  matchSeek: db.prepare('UPDATE seeks SET game_id = ? WHERE user_id = ? AND game_id IS NULL'),
+  dropSeek: db.prepare('DELETE FROM seeks WHERE user_id = ?'),
   setRematch: db.prepare('UPDATE friend_games SET rematch_id = ?, version = version + 1 WHERE id = ? AND rematch_id IS NULL'),
   joinFriendGame: db.prepare(
     'UPDATE friend_games SET guest_id = ?, version = version + 1, updated_at = ? WHERE id = ? AND guest_id IS NULL',
   ),
   saveFriendGame: db.prepare(
-    'UPDATE friend_games SET state = ?, version = ?, abandoned_by = ?, updated_at = ? WHERE id = ? AND version = ?',
+    'UPDATE friend_games SET state = ?, version = ?, abandoned_by = ?, updated_at = ?, clock = ? WHERE id = ? AND version = ?',
   ),
   dropFriendGame: db.prepare('DELETE FROM friend_games WHERE id = ?'),
   // invites nobody took up after a week, and finished games after 30 days (each player
@@ -442,6 +500,7 @@ async function api(req, res, path) {
   if (path === '/api/push/test-log' && req.method === 'GET' && PUSH_OFF) return send(res, 200, pushLog.filter((m) => m.userId === user.id))
 
   if (path.startsWith('/api/friends/')) return friends(req, res, path, user, ip)
+  if (path === '/api/ladder' || path.startsWith('/api/ladder/')) return ladder(req, res, path, user)
 
   if (path === '/api/history' && req.method === 'GET') {
     const rows = q.games.all(user.id)
@@ -520,6 +579,7 @@ const seatOf = (row, userId) => (row.host_id === userId ? 0 : row.guest_id === u
 const isOnline = (id, userId) => [...(listeners.get(id) ?? [])].some((l) => l.userId === userId)
 
 function viewOf(row, seat) {
+  const chat = q.chatOf.all(row.id).map((c) => ({ seat: seatOf(row, c.user_id) ?? 0, text: c.text, at: c.at }))
   return {
     id: row.id,
     code: row.code,
@@ -529,6 +589,11 @@ function viewOf(row, seat) {
     version: row.version,
     abandonedBy: row.abandoned_by ?? undefined,
     rematchId: row.rematch_id ?? undefined,
+    rated: !!row.rated,
+    clock: row.clock ? JSON.parse(row.clock) : undefined,
+    ratingChange: row.rating_change ? JSON.parse(row.rating_change) : undefined,
+    now: Date.now(),
+    chat,
     match: JSON.parse(row.state),
   }
 }
@@ -548,6 +613,12 @@ function summaryOf(row, userId) {
     over,
     abandoned: row.abandoned_by !== null,
     yourTurn: row.guest_id !== null && !over && online.needsAction(m, 0),
+    rated: !!row.rated,
+    clock: row.clock ? JSON.parse(row.clock).control : 'none',
+    /** A friend challenged you and nobody has moved yet. */
+    challenge: !!row.challenged && seat === 1 && row.version === 0,
+    /** You challenged them and they haven't started. */
+    challengeSent: !!row.challenged && seat === 0 && row.version === 0,
     updatedAt: row.updated_at,
   }
 }
@@ -560,6 +631,87 @@ function broadcast(id) {
   for (const l of set) {
     if (!row) l.res.end('event: gone\ndata: {}\n\n')
     else l.res.write(`data: ${JSON.stringify(viewOf(row, seatOf(row, l.userId)))}\n\n`)
+  }
+}
+
+/** Remember each other, so you can challenge them again later. */
+function befriend(a, b) {
+  if (!a || !b || a === b) return
+  const now = Date.now()
+  q.addFriend.run(a, b, now)
+  q.addFriend.run(b, a, now)
+}
+
+/** Create a match between two players (the guest may be null: an open invite). */
+function createGame(hostId, guestId, length, clockControl, rated, challenged) {
+  const id = randomBytes(9).toString('base64url')
+  const now = Date.now()
+  const clock = online.newClock(clockControl ?? 'none', length, now)
+  // tests: a clock that runs out in moments
+  if (clock && process.env.TEST_CLOCK_MS) Object.assign(clock, { delay: 0, reserve: [Number(process.env.TEST_CLOCK_MS), Number(process.env.TEST_CLOCK_MS)] })
+  q.addFriendGame.run(id, newCode(), hostId, guestId, JSON.stringify(online.newOnlineMatch(id, length)), now, now, rated ? 1 : 0, clock ? JSON.stringify(clock) : null, challenged ? 1 : 0)
+  if (guestId) befriend(hostId, guestId)
+  return id
+}
+
+/** Was any checker moved in this match? Abandoning one that never started costs nothing. */
+const started = (m) => m.games.length > 0 || m.game.log.length > 0
+
+/** A match has just ended: update ratings (if rated) and the head-to-head record. */
+function settle(row) {
+  const fresh = q.friendGame.get(row.id)
+  if (!fresh || fresh.guest_id === null || fresh.rating_change) return
+  const m = JSON.parse(fresh.state)
+  if (m.game.phase !== 'matchOver') return
+  let winnerSeat
+  if (fresh.abandoned_by !== null) {
+    if (!started(m)) return
+    winnerSeat = fresh.abandoned_by === 0 ? 1 : 0
+  } else winnerSeat = m.winner
+  if (winnerSeat !== 0 && winnerSeat !== 1) return
+  const ids = [fresh.host_id, fresh.guest_id]
+  const winner = q.userById.get(ids[winnerSeat])
+  const loser = q.userById.get(ids[1 - winnerSeat])
+  const now = Date.now()
+  q.friendResult.run(1, 0, now, winner.id, loser.id)
+  q.friendResult.run(0, 1, now, loser.id, winner.id)
+  let change = [0, 0]
+  if (fresh.rated) {
+    const [gain, loss] = online.ratingChanges(winner.rating, loser.rating, m.length, [winner.experience, loser.experience])
+    q.setRating.run(winner.rating + gain, m.length, winner.id)
+    q.setRating.run(loser.rating + loss, m.length, loser.id)
+    change[winnerSeat] = Math.round(gain * 10) / 10
+    change[1 - winnerSeat] = Math.round(loss * 10) / 10
+  }
+  q.setRatingChange.run(JSON.stringify(change), fresh.id)
+}
+
+/** `loser` ran out of time: end the match. Returns false if the game had moved on. */
+function timeOut(row, loser) {
+  const m = JSON.parse(row.state)
+  if (m.game.phase === 'matchOver') return false
+  const next = online.timeoutMatch(m, loser)
+  const clock = JSON.parse(row.clock)
+  clock.reserve[loser] = 0
+  clock.running = null
+  clock.since = Date.now()
+  const r = q.saveFriendGame.run(JSON.stringify(next), row.version + 1, null, Date.now(), JSON.stringify(clock), row.id, row.version)
+  if (r.changes === 0) return false
+  settle(row)
+  broadcast(row.id)
+  const names = [row.host_name, row.guest_name]
+  const ids = [row.host_id, row.guest_id]
+  notify(ids[loser], { title: 'You ran out of time', body: `${names[1 - loser]} wins the match.`, url: `/#/friend/${row.id}`, tag: row.id })
+  notify(ids[1 - loser], { title: `${names[loser]} ran out of time`, body: 'You win the match.', url: `/#/friend/${row.id}`, tag: row.id })
+  return true
+}
+
+function checkClocks() {
+  const now = Date.now()
+  for (const { id } of q.clockedGames.all()) {
+    const row = q.friendGame.get(id)
+    const loser = row ? online.flagged(JSON.parse(row.clock), now) : null
+    if (loser !== null) timeOut(row, loser)
   }
 }
 
@@ -580,20 +732,57 @@ function turnNotice(row, actor, before, after, actorName) {
   if (message) notify(otherId, { ...message, url, tag: row.id })
 }
 
+const CLOCK_CONTROLS = new Set(['none', 'blitz', 'standard', 'daily'])
+const SEEK_MINUTES = 30
+const chatTimes = new Map() // user id -> last message time
+
 async function friends(req, res, path, user, ip) {
   if (path === '/api/friends/games' && req.method === 'GET') {
     return send(res, 200, q.friendGamesOf.all(user.id, user.id).map((r) => summaryOf(r, user.id)))
   }
 
   if (path === '/api/friends/games' && req.method === 'POST') {
-    const { length } = await readJson(req)
+    const { length, clock = 'none', rated = false } = await readJson(req)
     if (!LENGTHS.has(length)) return send(res, 400, { error: 'Pick a match length.' })
+    if (!CLOCK_CONTROLS.has(clock)) return send(res, 400, { error: 'Pick a clock.' })
     const mine = q.friendGamesOf.all(user.id, user.id).filter((r) => !summaryOf(r, user.id).over)
     if (mine.length >= MAX_OPEN_GAMES) return send(res, 429, { error: 'You have too many games going. Finish or cancel some first.' })
-    const id = randomBytes(9).toString('base64url')
-    const now = Date.now()
-    q.addFriendGame.run(id, newCode(), user.id, null, JSON.stringify(online.newOnlineMatch(id, length)), now, now)
+    const id = createGame(user.id, null, length, clock, !!rated, false)
     return send(res, 200, viewOf(q.friendGame.get(id), 0))
+  }
+
+  // people you've played or added, with your record against them
+  if (path === '/api/friends/people' && req.method === 'GET') {
+    return send(res, 200, q.friendsOf.all(user.id).map((f) => ({ ...f, rating: Math.round(f.rating) })))
+  }
+  if (path === '/api/friends/people' && req.method === 'POST') {
+    const { username } = await readJson(req)
+    const them = typeof username === 'string' ? q.userByName.get(username.trim()) : null
+    if (!them) return send(res, 404, { error: "There's nobody with that username." })
+    if (them.id === user.id) return send(res, 400, { error: "That's you." })
+    q.addFriend.run(user.id, them.id, Date.now())
+    return send(res, 200, { username: them.username })
+  }
+  const pm = /^\/api\/friends\/people\/([A-Za-z0-9_.-]{1,20})$/.exec(path)
+  if (pm && req.method === 'DELETE') {
+    const them = q.userByName.get(pm[1])
+    if (them) q.dropFriend.run(user.id, them.id)
+    return send(res, 200, { ok: true })
+  }
+
+  // challenge someone directly: the match is set up with both of you in it
+  if (path === '/api/friends/challenge' && req.method === 'POST') {
+    const { username, length, clock = 'none', rated = true } = await readJson(req)
+    const them = typeof username === 'string' ? q.userByName.get(username) : null
+    if (!them || them.id === user.id) return send(res, 404, { error: "There's nobody with that username." })
+    if (!LENGTHS.has(length)) return send(res, 400, { error: 'Pick a match length.' })
+    if (!CLOCK_CONTROLS.has(clock)) return send(res, 400, { error: 'Pick a clock.' })
+    const mine = q.friendGamesOf.all(user.id, user.id).filter((r) => !summaryOf(r, user.id).over)
+    if (mine.length >= MAX_OPEN_GAMES) return send(res, 429, { error: 'You have too many games going. Finish or cancel some first.' })
+    const id = createGame(user.id, them.id, length, clock, !!rated, true)
+    const what = `${length}-point${clock !== 'none' ? ` ${online.CLOCKS[clock].name.toLowerCase()}` : ''}${rated ? ' rated' : ''} match`
+    notify(them.id, { title: `${user.username} challenged you`, body: `A ${what}. Tap to play, or decline it.`, url: `/#/friend/${id}`, tag: id })
+    return send(res, 200, { id })
   }
 
   if (path === '/api/friends/join' && req.method === 'POST') {
@@ -609,26 +798,38 @@ async function friends(req, res, path, user, ip) {
     if (!openInvite(row.code)) return send(res, 410, { error: 'That invite has run out. Ask your friend for a new one.' })
     const r = q.joinFriendGame.run(user.id, Date.now(), row.id)
     if (r.changes === 0) return send(res, 409, { error: 'Someone has already joined that game.' })
+    befriend(row.host_id, user.id)
     broadcast(row.id)
     if (!isOnline(row.id, row.host_id))
       notify(row.host_id, { title: `${user.username} joined your game`, body: 'Roll to start whenever you like.', url: `/#/friend/${row.id}`, tag: row.id })
     return send(res, 200, { id: row.id })
   }
 
-  const m = /^\/api\/friends\/games\/([A-Za-z0-9_-]{1,40})(\/events|\/actions|\/rematch)?$/.exec(path)
+  const m = /^\/api\/friends\/games\/([A-Za-z0-9_-]{1,40})(\/events|\/actions|\/rematch|\/chat)?$/.exec(path)
   if (!m) return send(res, 404, { error: 'not found' })
   const id = m[1]
-  const row = q.friendGame.get(id)
+  let row = q.friendGame.get(id)
   const seat = row ? seatOf(row, user.id) : null
   if (!row || seat === null) return send(res, 404, { error: "That game doesn't exist any more." })
 
+  // a clock that has run out ends the match before anything else happens
+  if (row.clock && online.flagged(JSON.parse(row.clock), Date.now()) !== null) {
+    timeOut(row, online.flagged(JSON.parse(row.clock), Date.now()))
+    row = q.friendGame.get(id)
+  }
+
   if (!m[2] && req.method === 'GET') return send(res, 200, viewOf(row, seat))
 
-  // cancel an invite nobody has taken up yet
+  // cancel an invite nobody has taken up, or turn down (or take back) a challenge
   if (!m[2] && req.method === 'DELETE') {
-    if (seat !== 0 || row.guest_id !== null) return send(res, 409, { error: 'Your friend has joined, so abandon the match instead.' })
+    const declinable = row.challenged && row.version === 0
+    if (!(declinable || (seat === 0 && row.guest_id === null))) return send(res, 409, { error: 'Your friend has joined, so abandon the match instead.' })
     q.dropFriendGame.run(id)
     broadcast(id)
+    if (declinable) {
+      const otherId = seat === 0 ? row.guest_id : row.host_id
+      notify(otherId, { title: seat === 1 ? `${user.username} turned down your challenge` : `${user.username} took back their challenge`, body: '', url: '/#/', tag: id })
+    }
     return send(res, 200, { ok: true })
   }
 
@@ -657,17 +858,31 @@ async function friends(req, res, path, user, ip) {
     return
   }
 
+  if (m[2] === '/chat' && req.method === 'POST') {
+    const { text } = await readJson(req)
+    const t = typeof text === 'string' ? text.trim().replace(/\s+/g, ' ') : ''
+    if (!t || t.length > 200) return send(res, 400, { error: 'Messages can be up to 200 characters.' })
+    if (row.guest_id === null) return send(res, 409, { error: "Your friend hasn't joined yet." })
+    const last = chatTimes.get(user.id) ?? 0
+    if (Date.now() - last < 700) return send(res, 429, { error: 'Slow down a little.' })
+    chatTimes.set(user.id, Date.now())
+    q.addChat.run(id, user.id, t, Date.now())
+    broadcast(id)
+    const otherId = seat === 0 ? row.guest_id : row.host_id
+    if (!isOnline(id, otherId)) notify(otherId, { title: user.username, body: t, url: `/#/friend/${id}`, tag: `${id}-chat` })
+    return send(res, 200, viewOf(q.friendGame.get(id), seat))
+  }
+
   // a new match against the same friend, both already seated; the other player is
   // told through the old game, so both screens can jump to it
   if (m[2] === '/rematch' && req.method === 'POST') {
     const over = row.abandoned_by !== null || JSON.parse(row.state).game.phase === 'matchOver'
     if (!over || row.guest_id === null) return send(res, 409, { error: 'Finish this match first.' })
     if (row.rematch_id && q.friendGame.get(row.rematch_id)) return send(res, 200, { id: row.rematch_id })
-    const id2 = randomBytes(9).toString('base64url')
-    const now = Date.now()
     const opponent = seat === 0 ? row.guest_id : row.host_id
     const length = JSON.parse(row.state).length
-    q.addFriendGame.run(id2, newCode(), user.id, opponent, JSON.stringify(online.newOnlineMatch(id2, length)), now, now)
+    const control = row.clock ? JSON.parse(row.clock).control : 'none'
+    const id2 = createGame(user.id, opponent, length, control, !!row.rated, false)
     if (q.setRematch.run(id2, id).changes === 0) {
       // the other player asked at the same moment: use theirs
       q.dropFriendGame.run(id2)
@@ -683,21 +898,71 @@ async function friends(req, res, path, user, ip) {
     if (version !== row.version) return send(res, 409, { error: 'The game moved on. Try again.', game: viewOf(row, seat) })
     if (row.guest_id === null) return send(res, 409, { error: "Your friend hasn't joined yet." })
     if (row.abandoned_by !== null) return send(res, 409, { error: 'This match was abandoned.' })
+    const before = JSON.parse(row.state)
+    if (before.timedOut !== undefined) return send(res, 409, { error: 'Time ran out.', game: viewOf(row, seat) })
     let next
     try {
-      next = online.applyAction(JSON.parse(row.state), seat, action ?? {}, serverDice)
+      next = online.applyAction(before, seat, action ?? {}, serverDice)
     } catch (e) {
       return send(res, 400, { error: e.message, game: viewOf(row, seat) })
     }
+    const now = Date.now()
+    const clock = row.clock ? online.chargeClock(JSON.parse(row.clock), now, next) : null
     const abandonedBy = action.type === 'abandon' ? seat : null
-    const r = q.saveFriendGame.run(JSON.stringify(next), row.version + 1, abandonedBy, Date.now(), id, row.version)
+    const r = q.saveFriendGame.run(JSON.stringify(next), row.version + 1, abandonedBy, now, clock ? JSON.stringify(clock) : null, id, row.version)
     if (r.changes === 0) return send(res, 409, { error: 'The game moved on. Try again.', game: viewOf(q.friendGame.get(id), seat) })
+    if (next.game.phase === 'matchOver') settle(row)
     broadcast(id)
     const saved = q.friendGame.get(id)
-    turnNotice(saved, seat, JSON.parse(row.state), next, user.username)
+    turnNotice(saved, seat, before, next, user.username)
     return send(res, 200, viewOf(saved, seat))
   }
 
+  return send(res, 404, { error: 'not found' })
+}
+
+// ---------- ladder: ratings table and finding an opponent ----------
+async function ladder(req, res, path, user) {
+  const since = Date.now() - SEEK_MINUTES * 60_000
+  if (path === '/api/ladder' && req.method === 'GET') {
+    const me = q.userById.get(user.id)
+    return send(res, 200, {
+      players: q.ladder.all().map((p) => ({ ...p, rating: Math.round(p.rating) })),
+      you: { username: me.username, rating: Math.round(me.rating), matches: me.rated_matches },
+      seeks: q.openSeeks.all(since).map((s) => ({ username: s.username, rating: Math.round(s.rating), length: s.length, clock: s.clock, mine: s.user_id === user.id, at: s.created_at })),
+    })
+  }
+  if (path === '/api/ladder/seek' && req.method === 'GET') {
+    const s = q.seekOf.get(user.id)
+    if (s?.game_id) {
+      q.dropSeek.run(user.id)
+      return send(res, 200, { gameId: s.game_id })
+    }
+    return send(res, 200, { waiting: !!s && s.created_at > since, length: s?.length, clock: s?.clock })
+  }
+  if (path === '/api/ladder/seek' && req.method === 'DELETE') {
+    q.dropSeek.run(user.id)
+    return send(res, 200, { ok: true })
+  }
+  if (path === '/api/ladder/seek' && req.method === 'POST') {
+    const { length, clock = 'none' } = await readJson(req)
+    if (!LENGTHS.has(length)) return send(res, 400, { error: 'Pick a match length.' })
+    if (!CLOCK_CONTROLS.has(clock)) return send(res, 400, { error: 'Pick a clock.' })
+    // someone already waiting for the same kind of match? play them
+    const other = q.openSeeks.all(since).find((s) => s.user_id !== user.id && s.length === length && s.clock === clock)
+    if (other) {
+      const id = createGame(other.user_id, user.id, length, clock, true, false)
+      if (q.matchSeek.run(id, other.user_id).changes === 0) {
+        q.dropFriendGame.run(id)
+        return send(res, 409, { error: 'Someone else got there first. Try again.' })
+      }
+      q.dropSeek.run(user.id)
+      notify(other.user_id, { title: `Found you an opponent: ${user.username}`, body: `Your ${length}-point rated match is ready.`, url: `/#/friend/${id}`, tag: id })
+      return send(res, 200, { gameId: id })
+    }
+    q.addSeek.run(user.id, length, clock, Date.now())
+    return send(res, 200, { waiting: true })
+  }
   return send(res, 404, { error: 'not found' })
 }
 
@@ -785,6 +1050,7 @@ function startEngine() {
 }
 
 if (!INVITE_CODE) console.warn('INVITE_CODE is not set: nobody can sign up.')
+setInterval(checkClocks, 2000).unref()
 setInterval(() => {
   q.dropExpired.run(Date.now())
   q.dropOldFriendGames.run(Date.now() - INVITE_DAYS * 86400_000, Date.now() - 30 * 86400_000)
