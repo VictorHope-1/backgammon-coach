@@ -8,8 +8,7 @@ import { useMoveInput } from '../useMoveInput'
 import { LESSONS, type Lesson, type Step } from './lessons'
 import { completeLesson, decide, resetLearn, useLearn } from './progress'
 
-/** Asks the play screen to start a practice game (read once by App). */
-export const PRACTICE_FLAG = 'bg-coach-start-practice'
+import { PRACTICE_FLAG } from './progress'
 
 export function startPractice() {
   sessionStorage.setItem(PRACTICE_FLAG, '1')
@@ -60,6 +59,14 @@ function LearnTree() {
             )}
           </div>
         </section>
+
+        <a className="card trainerLink" href={href({ page: 'trainer' })}>
+          <span>
+            <strong>Trainers</strong>
+            <small className="muted">Quick drills on opening moves, pip counting and race doubles.</small>
+          </span>
+          <Icon name="next" />
+        </a>
 
         <ol className="tree">
           {LESSONS.map((l, i) => {

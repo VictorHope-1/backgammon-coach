@@ -29,6 +29,8 @@ export interface Progress {
   mine?: Record<string, MineAttempt>
   /** Rating after each rated attempt: [time, rating], oldest first (the last 500). */
   ratingLog?: [number, number][]
+  /** Puzzles done on each day (local date, YYYY-MM-DD), for the daily goal and day streak. */
+  days?: Record<string, number>
 }
 
 export interface MineAttempt {
@@ -51,7 +53,7 @@ const listeners = new Set<() => void>()
 function read(): Progress {
   try {
     const s = localStorage.getItem(key())
-    return s ? { ...fresh(), ...(JSON.parse(s) as Progress) } : fresh()
+    return s ? withDays({ ...fresh(), ...(JSON.parse(s) as Progress) }) : fresh()
   } catch {
     return fresh()
   }
@@ -91,7 +93,7 @@ export async function setPuzzleAccount(username: string | null) {
     if (!r.ok) return
     const server = (await r.json()) as Progress | null
     // keep whichever copy has seen more recent activity
-    if (server && server.updatedAt > state.updatedAt) write({ ...fresh(), ...server }, false)
+    if (server && server.updatedAt > state.updatedAt) write(withDays({ ...fresh(), ...server }), false)
     else if (state.updatedAt > 0) schedulePush()
   } catch {
     // offline: the local copy is used and pushed later
@@ -142,6 +144,7 @@ export function recordAttempt(p: Puzzle, ok: boolean, rated: boolean, answer?: s
     recent: [attempt, ...s.recent].slice(0, 100),
     updatedAt: at,
     ratingLog: isRated ? [...ratingHistory(s), [at, s.rating + delta] as [number, number]].slice(-500) : s.ratingLog,
+    days: countDay(s, at),
   })
   return delta
 }
@@ -167,7 +170,60 @@ export function recordMistake(id: string, ok: boolean) {
   const s = state
   const was = s.mine?.[id]
   const at = Date.now()
-  write({ ...s, mine: { ...s.mine, [id]: { solved: !!was?.solved || ok, tries: (was?.tries ?? 0) + 1, at } }, updatedAt: at })
+  write({ ...s, mine: { ...s.mine, [id]: { solved: !!was?.solved || ok, tries: (was?.tries ?? 0) + 1, at } }, updatedAt: at, days: countDay(s, at) })
+}
+
+// ---------- daily goal and day streak ----------
+
+/** Local date as YYYY-MM-DD. */
+export function dayKey(t: number | Date = Date.now()): string {
+  const d = new Date(t)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function countDay(s: Progress, at: number): Record<string, number> {
+  const days = { ...s.days }
+  const k = dayKey(at)
+  days[k] = (days[k] ?? 0) + 1
+  // keep about a year
+  const keys = Object.keys(days).sort()
+  for (const old of keys.slice(0, Math.max(0, keys.length - 400))) delete days[old]
+  return days
+}
+
+/** Progress saved before days were counted: work them out from the attempts we have. */
+function withDays(p: Progress): Progress {
+  if (p.days) return p
+  const days: Record<string, number> = {}
+  const seen = new Set<string>()
+  for (const a of [...Object.values(p.first), ...p.recent]) {
+    const id = `${a.id}@${a.at}`
+    if (seen.has(id)) continue
+    seen.add(id)
+    const k = dayKey(a.at)
+    days[k] = (days[k] ?? 0) + 1
+  }
+  return { ...p, days }
+}
+
+/** Puzzles done today. */
+export const doneToday = (p: Progress = state) => p.days?.[dayKey()] ?? 0
+
+/**
+ * Days in a row you've hit the goal. Today counts once you hit it; until then the
+ * streak still stands from yesterday.
+ */
+export function dayStreak(p: Progress, goal: number, now = Date.now()): number {
+  const days = p.days ?? {}
+  const d = new Date(now)
+  let n = 0
+  if ((days[dayKey(d)] ?? 0) >= goal) n++
+  for (;;) {
+    d.setDate(d.getDate() - 1)
+    if ((days[dayKey(d)] ?? 0) >= goal) n++
+    else break
+  }
+  return n
 }
 
 export function resetProgress() {

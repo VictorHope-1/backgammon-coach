@@ -2,7 +2,7 @@
 // - The app itself (HTML, JS, CSS, icons) and the puzzle library are cached, so
 //   puzzles, past reviews and the library work with no connection.
 // - Accounts (/api) and the gnubg engine (/engine) always go to the network.
-const VERSION = 'v2'
+const VERSION = 'v3'
 const SHELL = `shell-${VERSION}`
 const DATA = `data-${VERSION}`
 const PRECACHE = ['/', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/puzzles/library.json']
@@ -26,9 +26,11 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url)
   if (url.origin !== location.origin) return
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/engine/') || url.pathname === '/healthz') return
+  // the Android download page and file: always fresh, and far too big to cache
+  if (url.pathname === '/android' || url.pathname.startsWith('/android/')) return
 
   // pages: network first, so a new version shows up straight away; cached copy offline
-  if (req.mode === 'navigate') {
+  if (req.mode === 'navigate' && url.pathname === '/') {
     e.respondWith(
       fetch(req)
         .then((r) => {

@@ -31,9 +31,65 @@ jobs:
       - run: npm run test:server
         working-directory: web
 
-  deploy:
+  # The Android app for the /android download page. Only built when the signing key
+  # secrets exist: an APK with a one-off key couldn't update the app people have.
+  android:
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    outputs:
+      built: ${{ steps.key.outputs.ok }}
+    steps:
+      - name: Check for the signing key
+        id: key
+        run: |
+          if [ -z "$ANDROID_KEYSTORE" ]; then
+            echo "ANDROID_KEYSTORE isn't set, so the download page keeps its current APK."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.ok == 'true'
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.ok == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-java@v4
+        if: steps.key.outputs.ok == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build the APK
+        if: steps.key.outputs.ok == 'true'
+        run: |
+          export APP_BUILD=$(git rev-list --count HEAD)
+          echo "$ANDROID_KEYSTORE" | base64 -d > "$RUNNER_TEMP/gammonly.jks"
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/gammonly.jks"
+          (cd web && npm ci && VITE_APP_BUILD=$APP_BUILD npm run build && npx cap sync android)
+          (cd mobile/android && ./gradlew assembleDebug --no-daemon)
+          mkdir -p out
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk out/gammonly.apk
+          SIZE=$(stat -c %s out/gammonly.apk)
+          printf '{"code":%s,"name":"1.0.%s","builtAt":%s,"size":%s}\n' "$APP_BUILD" "$APP_BUILD" "$(date +%s000)" "$SIZE" > out/version.json
+          cat out/version.json
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.ok == 'true'
+        with:
+          name: android-download
+          path: out/
+
+  deploy:
+    needs: [test, android]
+    # goes ahead without a new APK if the Android build was skipped
+    if: always() && needs.test.result == 'success' && needs.android.result != 'failure' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     concurrency: deploy
     env:
@@ -49,6 +105,11 @@ jobs:
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/download-artifact@v4
+        if: steps.token.outputs.ok == 'true' && needs.android.outputs.built == 'true'
+        with:
+          name: android-download
+          path: web/public/android/
       - uses: superfly/flyctl-actions/setup-flyctl@master
         if: steps.token.outputs.ok == 'true'
       - run: flyctl deploy --remote-only

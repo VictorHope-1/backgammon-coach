@@ -18,7 +18,7 @@ import './account.css'
 const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export default function AccountPage({ onDeleted }: { onDeleted: () => void }) {
-  const { onSignOut } = useContext(AccountContext)
+  const { onSignOut, admin } = useContext(AccountContext)
   const [info, setInfo] = useState<AccountInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -66,9 +66,19 @@ export default function AccountPage({ onDeleted }: { onDeleted: () => void }) {
             <section className="card accountCard">
               <h2>{info.username}</h2>
               <p className="muted">Joined {day(info.joined)}.</p>
-              <button className="btn secondary" onClick={onSignOut}>
-                Sign out
-              </button>
+              <div className="row">
+                <a className="btn secondary" href="#/settings">
+                  Settings
+                </a>
+                {admin && (
+                  <a className="btn secondary" href="#/admin">
+                    Admin
+                  </a>
+                )}
+                <button className="btn secondary" onClick={onSignOut}>
+                  Sign out
+                </button>
+              </div>
             </section>
 
             <section className="card accountCard">

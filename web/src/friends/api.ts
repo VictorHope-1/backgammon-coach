@@ -104,3 +104,45 @@ export const eventsUrl = (id: string) => apiUrl(`/api/friends/games/${encodeURIC
 export function inviteLink(code: string): string {
   return siteUrl(`/#/join/${code}`)
 }
+
+export interface TournamentMatch {
+  round: number
+  slot: number
+  a: string | null
+  b: string | null
+  gameId: string | null
+  winner: string | null
+  /** Match score from a's side. */
+  score: [number, number] | null
+  bye: boolean
+  yours: boolean
+}
+export interface TournamentView {
+  id: string
+  name: string
+  format: 'knockout' | 'roundrobin'
+  length: number
+  clock: ClockControl
+  status: 'running' | 'done' | 'cancelled'
+  owner: string | null
+  isOwner: boolean
+  winner: string | null
+  rounds: number
+  players: string[]
+  matches: TournamentMatch[]
+  table: { username: string; played: number; wins: number; losses: number; points: number }[] | null
+}
+export interface TournamentSummary {
+  id: string
+  name: string
+  format: 'knockout' | 'roundrobin'
+  status: TournamentView['status']
+  winner: string | null
+  players: number
+  yourMatch: string | null
+}
+export const listTournaments = () => call<TournamentSummary[]>('/api/tournaments')
+export const getTournament = (id: string) => call<TournamentView>(`/api/tournaments/${encodeURIComponent(id)}`)
+export const createTournament = (o: { name: string; format: 'knockout' | 'roundrobin'; length: number; clock: ClockControl; players: string[] }) =>
+  call<TournamentView>('/api/tournaments', { method: 'POST', json: o })
+export const cancelTournament = (id: string) => call<TournamentView>(`/api/tournaments/${encodeURIComponent(id)}`, { method: 'DELETE' })

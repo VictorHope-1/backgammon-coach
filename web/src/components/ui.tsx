@@ -47,6 +47,9 @@ export function AppBar({ engineOk, crumbs, actions }: { engineOk?: boolean | nul
       <div className="appbarRight">
         {actions}
         <SoundToggle />
+        <a className="btn ghost sm icon settingsLink" href="#/settings" title="Settings" aria-label="Settings">
+          <Icon name="gear" size={18} />
+        </a>
         {engineOk !== undefined && <EngineStatus ok={engineOk} />}
         <UserMenu />
       </div>
@@ -58,11 +61,11 @@ export function AppBar({ engineOk, crumbs, actions }: { engineOk?: boolean | nul
 function MainNav() {
   const route = useRoute()
   const section =
-    route.page === 'admin' || route.page === 'account'
+    route.page === 'admin' || route.page === 'account' || route.page === 'settings'
       ? 'admin'
-      : route.page === 'play' || route.page === 'friend' || route.page === 'join' || route.page === 'analyse' || route.page === 'friends'
+      : route.page === 'play' || route.page === 'friend' || route.page === 'join' || route.page === 'analyse' || route.page === 'friends' || route.page === 'tournament'
         ? 'play'
-        : route.page === 'learn' || route.page === 'lesson'
+        : route.page === 'learn' || route.page === 'lesson' || route.page === 'trainer'
           ? 'learn'
           : route.page === 'progress'
             ? 'progress'
@@ -147,7 +150,7 @@ export function Alert({ tone = 'warn', children }: { tone?: 'warn' | 'danger' | 
   )
 }
 
-export function Icon({ name, size = 16 }: { name: 'back' | 'prev' | 'next' | 'trash' | 'flag' | 'play' | 'chart' | 'puzzle' | 'check' | 'x' | 'bulb' | 'list' | 'fire' | 'book' | 'lock' | 'sound' | 'mute'; size?: number }) {
+export function Icon({ name, size = 16 }: { name: 'back' | 'prev' | 'next' | 'trash' | 'flag' | 'play' | 'chart' | 'puzzle' | 'check' | 'x' | 'bulb' | 'list' | 'fire' | 'book' | 'lock' | 'sound' | 'mute' | 'menu' | 'gear'; size?: number }) {
   const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
@@ -167,6 +170,10 @@ export function Icon({ name, size = 16 }: { name: 'back' | 'prev' | 'next' | 'tr
       {name === 'book' && <path d="M4 5 A2 2 0 0 1 6 3 H20 V19 H6 A2 2 0 0 0 4 21 Z M4 21 A2 2 0 0 1 6 19 M8 7 H16" {...p} />}
       {name === 'sound' && <path d="M4 9 H8 L13 5 V19 L8 15 H4 Z M16.5 8.5 A5 5 0 0 1 16.5 15.5 M19 6 A8.5 8.5 0 0 1 19 18" {...p} />}
       {name === 'mute' && <path d="M4 9 H8 L13 5 V19 L8 15 H4 Z M17 9.5 L22 14.5 M22 9.5 L17 14.5" {...p} />}
+      {name === 'menu' && <path d="M4 7 H20 M4 12 H20 M4 17 H20" {...p} />}
+      {name === 'gear' && (
+        <path d="M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9 Z M12 2 V5 M12 19 V22 M2 12 H5 M19 12 H22 M4.9 4.9 L7 7 M17 17 L19.1 19.1 M4.9 19.1 L7 17 M17 7 L19.1 4.9" {...p} />
+      )}
       {name === 'lock' && <path d="M6 11 H18 V21 H6 Z M8 11 V8 A4 4 0 0 1 16 8 V11" {...p} />}
       {name === 'list' && <path d="M8 6 H20 M8 12 H20 M8 18 H20 M4 6 H4.01 M4 12 H4.01 M4 18 H4.01" {...p} />}
       {name === 'fire' && <path d="M12 3 C13 7 17 8 17 13.5 A5 5 0 0 1 7 13.5 C7 11 8.5 9.5 9.5 9 C9.5 11 10.5 12 11.5 12 C11.5 8.5 11 5.5 12 3 Z" {...p} />}
@@ -178,6 +185,7 @@ interface ConfirmOptions {
   title: string
   body?: string
   confirmText: string
+  cancelText?: string
   danger?: boolean
 }
 
@@ -198,7 +206,7 @@ export function useConfirm(): [ReactNode, (o: ConfirmOptions) => Promise<boolean
   return [dialog, ask]
 }
 
-function ConfirmDialog({ title, body, confirmText, danger, onClose }: ConfirmOptions & { onClose: (v: boolean) => void }) {
+function ConfirmDialog({ title, body, confirmText, cancelText, danger, onClose }: ConfirmOptions & { onClose: (v: boolean) => void }) {
   const ok = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     ok.current?.focus()
@@ -213,7 +221,7 @@ function ConfirmDialog({ title, body, confirmText, danger, onClose }: ConfirmOpt
         {body && <p>{body}</p>}
         <div className="modalActions">
           <button className="btn ghost" onClick={() => onClose(false)}>
-            Cancel
+            {cancelText ?? 'Cancel'}
           </button>
           <button ref={ok} className={`btn ${danger ? 'danger' : 'primary'}`} onClick={() => onClose(true)}>
             {confirmText}

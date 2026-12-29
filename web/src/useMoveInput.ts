@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { diceFaces } from './components/Board'
 import type { Dice } from './game/match'
-import { applyStep, legalSequences, type Play, type Position, type Step } from './game/rules'
+import { applyStep, legalSequences, positionKey, type Play, type Position, type Step } from './game/rules'
 
 const HUMAN = 0 as const
 
@@ -47,6 +47,24 @@ export function useMoveInput(pos: Position | null, dice: Dice | null, active: bo
     setSelected(still && last !== 0 ? last : null)
   }
 
+  /** Double-tap: move this checker with the bigger die that works (or both dice if neither works alone). */
+  const onQuick = (n: number) => {
+    const t = targetsFor(matching, k, n)
+    let best: Step[] | undefined
+    for (const steps of t.values()) {
+      if (steps.length !== 1) continue
+      if (!best || steps[0].die > best[0].die) best = steps
+    }
+    if (!best) for (const steps of t.values()) if (!best || steps.length < best.length) best = steps
+    if (!best) return
+    const np = [...partial, ...best]
+    setPartial(np)
+    setSelected(null)
+  }
+
+  /** The play, when every legal play ends in the same position: nothing to decide. */
+  const forced: Play | undefined = active && k === 0 ? forcedPlay(sequences) : undefined
+
   /** The finished play, once every die that can be used has been used. */
   const play: Play | undefined = complete ? matching.find((s) => s.steps.length === k) : undefined
 
@@ -73,8 +91,16 @@ export function useMoveInput(pos: Position | null, dice: Dice | null, active: bo
     usedFlags,
     onSource,
     onTarget,
+    onQuick,
+    forced,
     reset,
   }
+}
+
+/** The play when every legal play ends in the same position (nothing to decide), else undefined. */
+export function forcedPlay(sequences: Play[]): Play | undefined {
+  if (sequences.length === 0 || sequences[0].steps.length === 0) return undefined
+  return new Set(sequences.map((s) => positionKey(s.position))).size === 1 ? sequences[0] : undefined
 }
 
 /**

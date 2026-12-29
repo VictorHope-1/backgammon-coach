@@ -1,5 +1,6 @@
 // Tiny hash router: #/ = play, #/puzzles, #/puzzles/library, #/puzzles/<id> (practice)
 // and #/puzzles/train/<id> (rated); #/puzzles/mine[/<id>] (your own mistakes); #/learn and #/learn/<lesson>;
+// #/settings, #/train[/openings|pips|race], #/tournament/<id>;
 // #/friend/<game id> (a game against a friend) and #/join/<code> (an invite link).
 // Hash URLs work from any static host and inside the installed phone app.
 import { useEffect, useState } from 'react'
@@ -19,10 +20,17 @@ export type Route =
   | { page: 'analyse'; code?: string }
   | { page: 'friend'; id: string }
   | { page: 'join'; code: string }
+  | { page: 'settings' }
+  | { page: 'tournament'; id: string }
+  | { page: 'trainer'; kind?: 'openings' | 'pips' | 'race' }
 
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean)
   if (parts[0] === 'admin') return { page: 'admin' }
+  if (parts[0] === 'settings') return { page: 'settings' }
+  if (parts[0] === 'tournament' && parts[1]) return { page: 'tournament', id: decodeURIComponent(parts[1]) }
+  if (parts[0] === 'train')
+    return { page: 'trainer', kind: parts[1] === 'openings' || parts[1] === 'pips' || parts[1] === 'race' ? parts[1] : undefined }
   if (parts[0] === 'account') return { page: 'account' }
   if (parts[0] === 'progress') return { page: 'progress' }
   if (parts[0] === 'friends') return { page: 'friends' }
@@ -41,6 +49,9 @@ export function parseRoute(hash: string): Route {
 export function href(r: Route): string {
   if (r.page === 'play') return '#/'
   if (r.page === 'admin') return '#/admin'
+  if (r.page === 'settings') return '#/settings'
+  if (r.page === 'tournament') return `#/tournament/${encodeURIComponent(r.id)}`
+  if (r.page === 'trainer') return r.kind ? `#/train/${r.kind}` : '#/train'
   if (r.page === 'account') return '#/account'
   if (r.page === 'progress') return '#/progress'
   if (r.page === 'friends') return '#/friends'

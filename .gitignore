@@ -3,3 +3,7 @@ dist
 .DS_Store
 *.log
 data/
+
+# built by CI for the /android download page
+web/public/android/gammonly.apk
+web/public/android/version.json

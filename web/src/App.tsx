@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useState, type CSSProperties } from 'react'
 import './App.css'
 import { BOT, botStep, botToAct } from './bot'
 import { LEVELS, levelInfo, type BotLevel } from './levels'
@@ -11,8 +11,7 @@ import { FriendsCard } from './friends/FriendsCard'
 import { accuracy, combineSummaries, performanceRating, ratingName } from './game/review'
 import { deleteMatch, historyByMatch, loadHistory, matchIdOf, recordMatch, type HistoryMatch } from './history'
 import { engineHealthy, evaluateCube, rankMoves } from './engine'
-import { PRACTICE_FLAG } from './learn/Learn'
-import { completeLesson } from './learn/progress'
+import { completeLesson, PRACTICE_FLAG } from './learn/progress'
 import {
   abandonMatch,
   canDouble,
@@ -28,14 +27,21 @@ import {
   take,
   type MatchState,
 } from './game/match'
-import { pipCount, stepsToText } from './game/rules'
+import { pipCount, positionKey, stepsToText, type Play } from './game/rules'
 import { useMoveInput } from './useMoveInput'
+import { useAutoPlay, useCountdown, useKeepAwake, useTurnBuzz } from './useGameFeel'
+import { speedFactor, useSettings } from './settings/store'
+import { GameTopBar, useGameMode } from './components/GameTopBar'
+import type { ShownMove } from './components/Board'
 import { LandscapeGame, useLandscapePhone } from './components/LandscapeGame'
 import { useProgress } from './puzzles/progress'
+import { DailyGoal } from './puzzles/DailyGoal'
 
 const BASE_SAVE_KEY = 'bg-coach-match'
 const HUMAN = 0 as const
 const NO_MOVE_PAUSE_MS = 1500
+/** Tutor mode speaks up from a mistake (0.08) upwards. */
+const TUTOR_LOSS = 0.08
 const ENGINE_DOWN = import.meta.env.DEV
   ? "Monty isn't answering, so you can't play or review games. Start the engine and reload the page."
   : "Monty isn't answering right now, so you can't play or review games. Give it a minute and try again."
@@ -64,6 +70,8 @@ export default function App({ user }: AppProps) {
   const [historyVersion, setHistoryVersion] = useState(0)
   const [dialog, ask] = useConfirm()
   const landscape = useLandscapePhone()
+  const settings = useSettings()
+  const pace = speedFactor(settings.speed)
 
   useEffect(() => {
     engineHealthy().then(setEngineOk)
@@ -111,7 +119,7 @@ export default function App({ user }: AppProps) {
     if (!match || !botToAct(match) || error) return
     let cancelled = false
     setThinking(true)
-    const delay = new Promise((r) => setTimeout(r, 700))
+    const delay = new Promise((r) => setTimeout(r, 700 * pace))
     botStep(match)
       .then(async (next) => {
         await delay
@@ -122,6 +130,7 @@ export default function App({ user }: AppProps) {
     return () => {
       cancelled = true
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [match, error])
 
   const g = match?.game
@@ -135,9 +144,9 @@ export default function App({ user }: AppProps) {
     if (!noMoves || !match) return
     const t = setTimeout(() => {
       setMatch((cur) => (cur === match ? playMove(cur, currentPlays(cur)[0]) : cur))
-    }, NO_MOVE_PAUSE_MS)
+    }, NO_MOVE_PAUSE_MS * pace)
     return () => clearTimeout(t)
-  }, [noMoves, match])
+  }, [noMoves, match, pace])
 
   const resetMove = input.reset
 
@@ -182,11 +191,78 @@ export default function App({ user }: AppProps) {
     }
   }
 
-  const confirm = () => {
-    const seq = input.play
-    if (!match || !seq) return
+  // Tutor mode: before a mistake against Monty, say so and offer to take it back.
+  const [checking, setChecking] = useState(false)
+  const tutorOn = settings.tutor && !!match && !match.practice
+  const tutorSays = async (loss: number, body: string): Promise<boolean> => {
+    if (loss < TUTOR_LOSS) return true
+    const ok = await ask({
+      title: loss >= 0.16 ? 'Monty thinks that’s a blunder' : 'Monty thinks that’s a mistake',
+      body,
+      confirmText: 'Play it anyway',
+      cancelText: 'Take it back',
+    })
+    setMatch((cur) => (cur && cur.game === g ? { ...cur, game: { ...cur.game, hints: (cur.game.hints ?? 0) + 1 } } : cur))
+    return ok
+  }
+  const playIt = async (seq: Play) => {
+    if (!match || !g?.dice) return
+    if (tutorOn && seq !== input.forced) {
+      setChecking(true)
+      try {
+        const ranked = await rankMoves(match, HUMAN, g.dice, 2)
+        const key = positionKey(seq.position)
+        const mine = ranked.find((r) => positionKey([r.board[1], r.board[0]]) === key)
+        const loss = mine ? -mine.eqdiff : 0
+        const ok = await tutorSays(loss, `It costs about ${loss.toFixed(3)} in equity. Monty would play ${ranked[0]?.move}.`)
+        if (!ok) {
+          resetMove()
+          return
+        }
+      } catch {
+        // Monty can't be asked: just play it
+      } finally {
+        setChecking(false)
+      }
+    }
     act((m) => playMove(m, seq))
   }
+  const confirm = () => {
+    if (input.play) playIt(input.play)
+  }
+  const cubeAct = async (fn: typeof double, kind: 'double' | 'take' | 'drop') => {
+    if (!match || !g) return
+    if (tutorOn) {
+      setChecking(true)
+      try {
+        const doubler = kind === 'double' ? HUMAN : BOT
+        const c = await evaluateCube(match, doubler, 2)
+        const best = Math.min(c.doubleTake, c.doubleDrop)
+        const loss =
+          kind === 'double' ? Math.max(0, c.noDouble - best) : kind === 'take' ? c.doubleTake - best : c.doubleDrop - best
+        const right = kind === 'double' ? 'wait and roll' : kind === 'take' ? 'pass' : 'take'
+        const ok = await tutorSays(loss, `It costs about ${loss.toFixed(3)} in equity. Monty would ${right}.`)
+        if (!ok) return
+      } catch {
+        // play it
+      } finally {
+        setChecking(false)
+      }
+    }
+    act(fn)
+  }
+  const { autoPlaying } = useAutoPlay(input, humanMoving && !noMoves && !thinking && !checking && !error, (seq) => playIt(seq))
+  const countdown = useCountdown(autoPlaying && !input.forced)
+  useKeepAwake(!!match && !!g && g.phase !== 'matchOver')
+  useTurnBuzz(!!g && g.turn === HUMAN && (g.phase === 'preRoll' || g.phase === 'moving') && !thinking)
+  useGameMode(!!match && !reviewing && !landscape)
+
+  // Monty's last move, shown with arrows until you move
+  const lastMove: ShownMove | null = (() => {
+    if (!g || g.turn !== HUMAN) return null
+    const e = [...g.log].reverse().find((x) => x.action === 'move')
+    return e && e.player === BOT && e.play && e.play.steps.length > 0 ? { player: 1, steps: e.play.steps } : null
+  })()
 
   const reviewed = reviewing ? loadHistory().find((h) => h.id === reviewing) : undefined
   if (reviewed) {
@@ -269,8 +345,8 @@ export default function App({ user }: AppProps) {
         </button>
         <button
           className="btn secondary lg"
-          onClick={() => act(double)}
-          disabled={!canDouble(match)}
+          onClick={() => cubeAct(double, 'double')}
+          disabled={!canDouble(match) || checking}
           title={whyNoDouble(match) ?? undefined}
         >
           Double to {g.cube.value * 2}
@@ -282,10 +358,10 @@ export default function App({ user }: AppProps) {
     )}
     {g.phase === 'doubled' && g.turn === BOT && (
       <div className="btnRow">
-        <button className="btn primary lg" onClick={() => act(take)}>
+        <button className="btn primary lg" onClick={() => cubeAct(take, 'take')} disabled={checking}>
           Take
         </button>
-        <button className="btn secondary lg" onClick={() => act(drop)}>
+        <button className="btn secondary lg" onClick={() => cubeAct(drop, 'drop')} disabled={checking}>
           Pass
         </button>
       </div>
@@ -305,10 +381,15 @@ export default function App({ user }: AppProps) {
     )}
     {humanMoving && !noMoves && (
       <div className="btnRow">
-        <button className="btn primary lg" disabled={!complete} onClick={confirm}>
-          Confirm move
+        <button className="btn primary lg" disabled={!complete || checking || autoPlaying} onClick={confirm}>
+          {checking ? 'Checking…' : autoPlaying ? (input.forced ? 'Only one move' : 'Playing…') : 'Confirm move'}
         </button>
-        <button className="btn secondary lg" disabled={partial.length === 0} onClick={resetMove}>
+        <button
+          className="btn secondary lg undoBtn"
+          disabled={partial.length === 0 || checking}
+          onClick={resetMove}
+          style={autoPlaying && !input.forced ? ({ '--left': countdown } as CSSProperties) : undefined}
+        >
           Undo
         </button>
       </div>
@@ -385,12 +466,14 @@ export default function App({ user }: AppProps) {
       usedFlags={usedFlags}
       diceOwner={g.dice ? g.turn : null}
       cube={g.cube}
-      onCube={g.phase === 'preRoll' && g.turn === HUMAN && canDouble(match) ? () => act(double) : undefined}
+      onCube={g.phase === 'preRoll' && g.turn === HUMAN && canDouble(match) ? () => cubeAct(double, 'double') : undefined}
       sources={input.sources}
       selected={selected}
       targets={input.targets}
       onSource={onSource}
       onTarget={onTarget}
+      onQuick={input.onQuick}
+      lastMove={lastMove}
       wide={wide}
       animate
       names={match.persona ? ['YOU', botName(match).toUpperCase()] : undefined}
@@ -433,6 +516,10 @@ export default function App({ user }: AppProps) {
             {g.crawford && <span className="badge neutral">Crawford</span>}
           </>
         }
+      />
+      <GameTopBar
+        title={match.practice ? 'Practice game' : `${match.length}-point match · Game ${g.number}${g.crawford ? ' · Crawford' : ''}`}
+        onAbandon={g.phase !== 'matchOver' ? onAbandon : undefined}
       />
       <main className="page play">
         <section className="boardCol">
@@ -510,6 +597,7 @@ function PuzzlePromo() {
       <div className="muted">
         Positions from games Monty played against itself. Pick your move, then see Monty's answer and why. Your puzzle rating is <strong>{progress.rating}</strong>.
       </div>
+      <DailyGoal />
       <a className="btn primary block" href="#/puzzles">
         <Icon name="puzzle" /> Solve puzzles
       </a>

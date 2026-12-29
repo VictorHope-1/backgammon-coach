@@ -1,0 +1,16 @@
+.trainersPage { display: flex; flex-direction: column; gap: 16px; max-width: 960px; margin: 0 auto; }
+.trainerGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.trainerCard { padding: 18px; display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: var(--text); transition: border-color 0.15s; }
+.trainerCard:hover { border-color: var(--accent); }
+.trainerTitle { font-weight: 700; font-size: 1.05rem; }
+.trainerBlurb { color: var(--text-2); font-size: 0.9rem; line-height: 1.45; flex: 1; }
+.trainerBest { display: flex; flex-direction: column; gap: 2px; color: var(--text-3); font-size: 0.8rem; margin-top: 6px; }
+.trainerProgress { display: flex; justify-content: space-between; color: var(--text-3); font-size: 0.84rem; margin: 8px 0 4px; }
+.trainerSummary { padding: 24px; display: flex; flex-direction: column; gap: 10px; grid-column: 1 / -1; max-width: 520px; margin: 0 auto; width: 100%; }
+.trainerSummary .resultTitle { font-size: 1.6rem; }
+.trainerClock { font-variant-numeric: tabular-nums; font-size: 1.4rem; font-weight: 700; color: var(--accent); }
+.pipInput { font: inherit; font-size: 1.6rem; text-align: center; letter-spacing: 0.08em; color: var(--text); background: var(--surface-2);
+  border: 1px solid var(--border-strong); border-radius: var(--radius); height: 56px; width: 100%; }
+.pipInput:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.trainerTip { font-size: 0.84rem; line-height: 1.5; margin: 0; }
+@media (max-width: 720px) { .trainerGrid { grid-template-columns: 1fr; } }

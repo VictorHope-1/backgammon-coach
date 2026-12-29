@@ -1,5 +1,6 @@
 // Puzzles section: the hub (rating, daily puzzle, themes), the library of every
 // puzzle with its answer, and the solving screen.
+import { DailyGoal } from './DailyGoal'
 import { useEffect, useMemo, useState } from 'react'
 import { InstallHint } from '../components/InstallHint'
 import { AppBar, Alert, Icon } from '../components/ui'
@@ -258,6 +259,7 @@ function Hub({ all }: { all: Puzzle[] }) {
                 </span>
               </div>
             </div>
+            <DailyGoal />
             <div className="segmented filterSeg" role="radiogroup" aria-label="Puzzle type">
               {FILTERS.map(([f, name]) => (
                 <button key={f} role="radio" aria-checked={filter === f} className={filter === f ? 'on' : ''} onClick={() => setFilterState(f)}>

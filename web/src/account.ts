@@ -13,6 +13,15 @@ async function json<T>(path: string, init?: RequestInit): Promise<{ ok: boolean;
   return { ok: r.ok, status: r.status, data }
 }
 
+/** Who was signed in last time on this device, if anyone. */
+export const lastUser = (): string | null => {
+  try {
+    return localStorage.getItem(LAST_USER)
+  } catch {
+    return null
+  }
+}
+
 /** Is there an account server, and who is signed in? */
 export async function checkAuth(): Promise<AuthState> {
   try {

@@ -21,6 +21,7 @@ import { promisify } from 'node:util'
 import { createGzip } from 'node:zlib'
 import { finishRegistration, finishSignIn, isPasskeyError, newChallenge, originOf } from './passkeys.mjs'
 import { loadVapid, sendPush } from './push.mjs'
+import * as tourney from './tournament.mjs'
 
 const scrypt = promisify(scryptCb)
 
@@ -141,6 +142,38 @@ db.exec(`
     game_id TEXT
   );
 `)
+db.exec(`
+  CREATE TABLE IF NOT EXISTS tournaments (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    format TEXT NOT NULL,
+    length INTEGER NOT NULL,
+    clock TEXT NOT NULL,
+    status TEXT NOT NULL,
+    winner_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    finished_at INTEGER
+  );
+  CREATE TABLE IF NOT EXISTS tournament_players (
+    tournament_id TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    seed INTEGER NOT NULL,
+    PRIMARY KEY (tournament_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS tournament_players_user ON tournament_players (user_id);
+  CREATE TABLE IF NOT EXISTS tournament_matches (
+    tournament_id TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+    round INTEGER NOT NULL,
+    slot INTEGER NOT NULL,
+    a_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    b_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    game_id TEXT,
+    winner_id INTEGER,
+    PRIMARY KEY (tournament_id, round, slot)
+  );
+  CREATE INDEX IF NOT EXISTS tournament_matches_game ON tournament_matches (game_id);
+`)
 // how each account signs in: a 4-digit PIN (the old way) or a longer password
 addColumn('users', 'secret_kind', "TEXT NOT NULL DEFAULT 'pin'")
 db.exec(`
@@ -248,6 +281,24 @@ const q = {
     `SELECT u.username AS username, u.rating AS rating, u.rated_matches AS ratedMatches, f.wins AS wins, f.losses AS losses, f.last_played AS lastPlayed
      FROM friends f JOIN users u ON u.id = f.friend_id WHERE f.user_id = ? ORDER BY COALESCE(f.last_played, f.created_at) DESC`,
   ),
+  addTournament: db.prepare(
+    'INSERT INTO tournaments (id, name, owner_id, format, length, clock, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  ),
+  tournament: db.prepare('SELECT * FROM tournaments WHERE id = ?'),
+  tournamentsOf: db.prepare(
+    `SELECT t.* FROM tournaments t JOIN tournament_players p ON p.tournament_id = t.id WHERE p.user_id = ? ORDER BY t.created_at DESC LIMIT 30`,
+  ),
+  addTournamentPlayer: db.prepare('INSERT INTO tournament_players (tournament_id, user_id, seed) VALUES (?, ?, ?)'),
+  tournamentPlayers: db.prepare(
+    'SELECT p.user_id AS id, p.seed AS seed, u.username AS username FROM tournament_players p JOIN users u ON u.id = p.user_id WHERE p.tournament_id = ? ORDER BY p.seed',
+  ),
+  addTournamentMatch: db.prepare(
+    'INSERT INTO tournament_matches (tournament_id, round, slot, a_id, b_id, game_id, winner_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ),
+  tournamentMatches: db.prepare('SELECT * FROM tournament_matches WHERE tournament_id = ? ORDER BY round, slot'),
+  tournamentMatchByGame: db.prepare('SELECT * FROM tournament_matches WHERE game_id = ?'),
+  setTournamentWinner: db.prepare('UPDATE tournament_matches SET winner_id = ? WHERE tournament_id = ? AND round = ? AND slot = ? AND winner_id IS NULL'),
+  finishTournament: db.prepare("UPDATE tournaments SET status = ?, winner_id = ?, finished_at = ? WHERE id = ? AND status = 'running'"),
   chatOf: db.prepare('SELECT user_id, text, at FROM (SELECT * FROM chat WHERE game_id = ? ORDER BY id DESC LIMIT 50) ORDER BY id'),
   addChat: db.prepare('INSERT INTO chat (game_id, user_id, text, at) VALUES (?, ?, ?, ?)'),
   ladder: db.prepare('SELECT username, rating, rated_matches AS matches FROM users WHERE rated_matches > 0 ORDER BY rating DESC LIMIT 200'),
@@ -681,6 +732,7 @@ async function api(req, res, path) {
 
   if (path.startsWith('/api/friends/')) return friends(req, res, path, user, ip)
   if (path === '/api/ladder' || path.startsWith('/api/ladder/')) return ladder(req, res, path, user)
+  if (path === '/api/tournaments' || path.startsWith('/api/tournaments/')) return tournaments(req, res, path, user)
 
   if (path === '/api/history' && req.method === 'GET') {
     const rows = q.games.all(user.id)
@@ -775,7 +827,14 @@ function viewOf(row, seat) {
     now: Date.now(),
     chat,
     match: JSON.parse(row.state),
+    tournament: tournamentOfGame(row.id),
   }
+}
+
+function tournamentOfGame(gameId) {
+  const tm = q.tournamentMatchByGame.get(gameId)
+  const t = tm ? q.tournament.get(tm.tournament_id) : null
+  return t ? { id: t.id, name: t.name } : undefined
 }
 
 function summaryOf(row, userId) {
@@ -844,12 +903,15 @@ function settle(row) {
   const m = JSON.parse(fresh.state)
   if (m.game.phase !== 'matchOver') return
   let winnerSeat
+  const ids = [fresh.host_id, fresh.guest_id]
   if (fresh.abandoned_by !== null) {
-    if (!started(m)) return
     winnerSeat = fresh.abandoned_by === 0 ? 1 : 0
+    // walking out of a tournament match counts even if nobody moved
+    tournamentResult(fresh.id, ids[winnerSeat])
+    if (!started(m)) return
   } else winnerSeat = m.winner
   if (winnerSeat !== 0 && winnerSeat !== 1) return
-  const ids = [fresh.host_id, fresh.guest_id]
+  tournamentResult(fresh.id, ids[winnerSeat])
   const winner = q.userById.get(ids[winnerSeat])
   const loser = q.userById.get(ids[1 - winnerSeat])
   const now = Date.now()
@@ -913,6 +975,174 @@ function turnNotice(row, actor, before, after, actorName) {
 }
 
 const CLOCK_CONTROLS = new Set(['none', 'blitz', 'standard', 'daily'])
+
+// ---------- tournaments ----------
+const TOURNAMENT_FORMATS = new Set(['knockout', 'roundrobin'])
+const MAX_TOURNAMENT_PLAYERS = { knockout: 16, roundrobin: 8 }
+
+const asLogic = (r) => ({ round: r.round, slot: r.slot, a: r.a_id, b: r.b_id, winner: r.winner_id })
+
+/** Make the friend match for a tournament pairing and tell both players. */
+function startTournamentMatch(t, round, slot, a, b) {
+  if (b === null || a === null) {
+    q.addTournamentMatch.run(t.id, round, slot, a, b, null, a ?? b)
+    return
+  }
+  const gameId = createGame(a, b, t.length, t.clock, false, false)
+  q.addTournamentMatch.run(t.id, round, slot, a, b, gameId, null)
+  const names = [q.userById.get(a).username, q.userById.get(b).username]
+  notify(a, { title: `${t.name}: you play ${names[1]}`, body: `A ${t.length}-point match. Tap to start.`, url: `/#/friend/${gameId}`, tag: gameId })
+  notify(b, { title: `${t.name}: you play ${names[0]}`, body: `A ${t.length}-point match. Tap to start.`, url: `/#/friend/${gameId}`, tag: gameId })
+}
+
+/** Move a knockout on: make the next matches, or crown the winner. */
+function advanceTournament(t) {
+  const matches = q.tournamentMatches.all(t.id).map(asLogic)
+  const now = Date.now()
+  if (t.format === 'knockout') {
+    const rounds = tourney.knockoutRounds(q.tournamentPlayers.all(t.id).length)
+    for (const m of tourney.knockoutNext(matches, rounds)) startTournamentMatch(t, m.round, m.slot, m.a, m.b)
+    const champ = tourney.knockoutWinner(q.tournamentMatches.all(t.id).map(asLogic), rounds)
+    if (champ != null) q.finishTournament.run('done', champ, now, t.id)
+  } else if (tourney.roundRobinDone(matches)) {
+    const players = q.tournamentPlayers.all(t.id).map((p) => p.id)
+    const top = tourney.standings(players, matches, tournamentPoints(t.id))[0]
+    q.finishTournament.run('done', top?.id ?? null, now, t.id)
+  }
+  const done = q.tournament.get(t.id)
+  if (done.status === 'done' && done.winner_id) {
+    const champ = q.userById.get(done.winner_id)
+    for (const p of q.tournamentPlayers.all(t.id))
+      notify(p.id, { title: `${t.name} is over`, body: p.id === champ.id ? 'You won it!' : `${champ.username} won it.`, url: `/#/tournament/${t.id}`, tag: t.id })
+  }
+}
+
+/** Points each player won in each round-robin match, for the tie-break. */
+function tournamentPoints(id) {
+  const out = new Map()
+  for (const r of q.tournamentMatches.all(id)) {
+    if (!r.game_id) continue
+    const g = q.friendGame.get(r.game_id)
+    if (!g) continue
+    const score = JSON.parse(g.state).score ?? [0, 0]
+    out.set(`${r.round}:${r.slot}:${g.host_id}`, score[0])
+    out.set(`${r.round}:${r.slot}:${g.guest_id}`, score[1])
+  }
+  return out
+}
+
+/** A friend match ended: if it's a tournament match, record it and move the tournament on. */
+function tournamentResult(gameId, winnerId) {
+  const tm = q.tournamentMatchByGame.get(gameId)
+  if (!tm || tm.winner_id !== null) return
+  const t = q.tournament.get(tm.tournament_id)
+  if (!t || t.status !== 'running') return
+  q.setTournamentWinner.run(winnerId, t.id, tm.round, tm.slot)
+  advanceTournament(t)
+}
+
+function tournamentView(t, userId) {
+  const players = q.tournamentPlayers.all(t.id)
+  const name = new Map(players.map((p) => [p.id, p.username]))
+  const rows = q.tournamentMatches.all(t.id)
+  const matches = rows.map((r) => {
+    const g = r.game_id ? q.friendGame.get(r.game_id) : null
+    const state = g ? JSON.parse(g.state) : null
+    // score from a's side
+    const score = state ? (g.host_id === r.a_id ? state.score : [state.score[1], state.score[0]]) : null
+    return {
+      round: r.round,
+      slot: r.slot,
+      a: name.get(r.a_id) ?? null,
+      b: name.get(r.b_id) ?? null,
+      gameId: r.game_id,
+      winner: r.winner_id === null ? null : (name.get(r.winner_id) ?? null),
+      score,
+      bye: r.b_id === null && r.game_id === null,
+      yours: r.a_id === userId || r.b_id === userId,
+    }
+  })
+  const table =
+    t.format === 'roundrobin'
+      ? tourney.standings(players.map((p) => p.id), rows.map(asLogic), tournamentPoints(t.id)).map((r) => ({ ...r, id: undefined, username: name.get(r.id) }))
+      : null
+  return {
+    id: t.id,
+    name: t.name,
+    format: t.format,
+    length: t.length,
+    clock: t.clock,
+    status: t.status,
+    owner: name.get(t.owner_id) ?? null,
+    isOwner: t.owner_id === userId,
+    winner: t.winner_id ? (name.get(t.winner_id) ?? null) : null,
+    rounds: t.format === 'knockout' ? tourney.knockoutRounds(players.length) : Math.max(0, ...rows.map((r) => r.round)),
+    players: players.map((p) => p.username),
+    matches,
+    table,
+    createdAt: t.created_at,
+  }
+}
+
+async function tournaments(req, res, path, user) {
+  if (path === '/api/tournaments' && req.method === 'GET') {
+    return send(
+      res,
+      200,
+      q.tournamentsOf.all(user.id).map((t) => {
+        const v = tournamentView(t, user.id)
+        const next = v.matches.find((m) => m.yours && !m.winner && m.gameId)
+        return { id: v.id, name: v.name, format: v.format, status: v.status, winner: v.winner, players: v.players.length, yourMatch: next?.gameId ?? null }
+      }),
+    )
+  }
+  if (path === '/api/tournaments' && req.method === 'POST') {
+    const { name, format, length, clock = 'none', players } = await readJson(req)
+    const title = typeof name === 'string' ? name.trim().slice(0, 40) : ''
+    if (!title) return send(res, 400, { error: 'Give the tournament a name.' })
+    if (!TOURNAMENT_FORMATS.has(format)) return send(res, 400, { error: 'Pick knockout or round robin.' })
+    if (!LENGTHS.has(length)) return send(res, 400, { error: 'Pick a match length.' })
+    if (!CLOCK_CONTROLS.has(clock)) return send(res, 400, { error: 'Pick a clock.' })
+    if (!Array.isArray(players)) return send(res, 400, { error: 'Pick who is playing.' })
+    const ids = [user.id]
+    for (const n of players) {
+      const u = typeof n === 'string' ? q.userByName.get(n) : null
+      if (!u) return send(res, 404, { error: `There's nobody called ${String(n).slice(0, 20)}.` })
+      if (!ids.includes(u.id)) ids.push(u.id)
+    }
+    if (ids.length < 3) return send(res, 400, { error: 'A tournament needs at least three players, you included.' })
+    if (ids.length > MAX_TOURNAMENT_PLAYERS[format]) return send(res, 400, { error: `That's too many for a ${format === 'knockout' ? 'knockout' : 'round robin'}. The most is ${MAX_TOURNAMENT_PLAYERS[format]}.` })
+    const id = randomBytes(9).toString('base64url')
+    const order = tourney.shuffle(ids)
+    db.exec('BEGIN')
+    try {
+      q.addTournament.run(id, title, user.id, format, length, clock, 'running', Date.now())
+      order.forEach((uid, i) => q.addTournamentPlayer.run(id, uid, i + 1))
+      for (const uid of ids) for (const other of ids) if (uid < other) befriend(uid, other)
+      const t = q.tournament.get(id)
+      const first = format === 'knockout' ? tourney.knockoutFirstRound(order) : tourney.roundRobin(order)
+      for (const m of first) startTournamentMatch(t, m.round, m.slot, m.a, m.b)
+      db.exec('COMMIT')
+    } catch (e) {
+      db.exec('ROLLBACK')
+      throw e
+    }
+    advanceTournament(q.tournament.get(id)) // byes may already fill round 2
+    return send(res, 200, tournamentView(q.tournament.get(id), user.id))
+  }
+  const m = /^\/api\/tournaments\/([A-Za-z0-9_-]{1,40})$/.exec(path)
+  if (!m) return send(res, 404, { error: 'not found' })
+  const t = q.tournament.get(m[1])
+  const inIt = t && q.tournamentPlayers.all(t.id).some((p) => p.id === user.id)
+  if (!t || !inIt) return send(res, 404, { error: "That tournament doesn't exist, or you're not in it." })
+  if (req.method === 'GET') return send(res, 200, tournamentView(t, user.id))
+  if (req.method === 'DELETE') {
+    if (t.owner_id !== user.id) return send(res, 403, { error: 'Only the person who set it up can call it off.' })
+    q.finishTournament.run('cancelled', null, Date.now(), t.id)
+    return send(res, 200, tournamentView(q.tournament.get(t.id), user.id))
+  }
+  return send(res, 405, { error: 'method not allowed' })
+}
 const SEEK_MINUTES = 30
 const chatTimes = new Map() // user id -> last message time
 
@@ -1171,6 +1401,7 @@ const TYPES = {
   '.json': 'application/json',
   '.webmanifest': 'application/manifest+json',
   '.wasm': 'application/wasm',
+  '.apk': 'application/vnd.android.package-archive',
 }
 
 const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg', '.json', '.webmanifest', '.wasm'])
@@ -1178,6 +1409,8 @@ const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg', '.json', '.webmani
 function serveStatic(req, res, path) {
   let file = normalize(join(STATIC_DIR, decodeURIComponent(path)))
   if (!file.startsWith(STATIC_DIR)) return send(res, 400, { error: 'bad path' })
+  // a folder with its own page (e.g. /android, the phone app download)
+  if (existsSync(file) && statSync(file).isDirectory() && existsSync(join(file, 'index.html'))) file = join(file, 'index.html')
   if (!existsSync(file) || statSync(file).isDirectory()) file = join(STATIC_DIR, 'index.html')
   if (!existsSync(file)) return send(res, 404, { error: 'web app not built' })
   const st = statSync(file)
@@ -1198,6 +1431,7 @@ function serveStatic(req, res, path) {
     return res.end()
   }
   if (gzip) headers['Content-Encoding'] = 'gzip'
+  if (ext === '.apk') headers['Content-Disposition'] = 'attachment; filename="gammonly.apk"'
   res.writeHead(200, headers)
   if (req.method === 'HEAD') return res.end()
   const stream = createReadStream(file)
@@ -1208,7 +1442,7 @@ function serveStatic(req, res, path) {
 const server = createServer(async (req, res) => {
   const path = new URL(req.url ?? '/', 'http://x').pathname
   const origin = req.headers.origin
-  if (origin && APP_ORIGINS.has(origin) && (path.startsWith('/api/') || path.startsWith('/engine/'))) {
+  if (origin && APP_ORIGINS.has(origin) && (path.startsWith('/api/') || path.startsWith('/engine/') || path === '/android/version.json')) {
     // the phone apps sign in with a token header, never a cookie, so no credentials here
     res.setHeader('Access-Control-Allow-Origin', origin)
     res.setHeader('Vary', 'Origin')
