@@ -33,6 +33,15 @@
   --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.5);
   --appbar-h: 60px;
 
+  /* bars over the page, and a few text colours on tinted backgrounds */
+  --bar-bg: rgba(14, 16, 20, 0.88);
+  --secondary-hover: #2d3340;
+  --warn-text: #f7d58e;
+  --danger-text: #f6a5a5;
+  --ok-text: #9fe5c7;
+  --mistake-text: #f7c08e;
+  --scrim: rgba(5, 6, 8, 0.65);
+
   font-family: Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
   font-size: 15px;
   line-height: 1.5;
@@ -40,6 +49,42 @@
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
   font-feature-settings: 'cv11', 'ss01';
+}
+
+/* Light mode (Settings > Appearance). The board keeps its own colours. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f4f2ee;
+  --surface: #ffffff;
+  --surface-2: #f3f1ec;
+  --surface-3: #e7e3db;
+  --border: #e1dcd2;
+  --border-strong: #cbc4b6;
+  --text: #1b1e24;
+  --text-2: #4a515e;
+  --text-3: #6f7683;
+  --accent: #1d9a6c;
+  --accent-strong: #15845b;
+  --accent-soft: rgba(29, 154, 108, 0.12);
+  --warn: #b7791f;
+  --warn-soft: rgba(183, 121, 31, 0.12);
+  --danger: #d14343;
+  --danger-soft: rgba(209, 67, 67, 0.1);
+  --l-best: #1d9a6c;
+  --l-good: #4f9e73;
+  --l-inaccuracy: #b8920c;
+  --l-mistake: #d8701a;
+  --l-blunder: #d14343;
+  --l-forced: #7a818e;
+  --shadow: 0 1px 2px rgba(30, 25, 15, 0.08), 0 8px 24px rgba(30, 25, 15, 0.08);
+  --shadow-lg: 0 24px 64px rgba(30, 25, 15, 0.18);
+  --bar-bg: rgba(255, 255, 255, 0.9);
+  --secondary-hover: #e1ddd4;
+  --warn-text: #7d520e;
+  --danger-text: #9e2b2b;
+  --ok-text: #136b4b;
+  --mistake-text: #8f4810;
+  --scrim: rgba(20, 18, 14, 0.4);
 }
 
 * { box-sizing: border-box; }

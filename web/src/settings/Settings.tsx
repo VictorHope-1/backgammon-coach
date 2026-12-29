@@ -3,7 +3,7 @@ import { THEMES } from '../components/Board'
 import { AppBar } from '../components/ui'
 import { isNativeApp } from '../platform'
 import { setSound, useSound } from '../sound'
-import { setSettings, useSettings, type BoardTheme, type GameSpeed } from './store'
+import { setSettings, useSettings, type Appearance, type BoardTheme, type GameSpeed } from './store'
 import { Reminders } from './Reminders'
 import './settings.css'
 
@@ -32,6 +32,29 @@ export default function SettingsPage() {
     <div className="shell">
       <AppBar crumbs={<strong>Settings</strong>} />
       <main className="page settingsPage">
+        <section className="card setCard">
+          <h2>Appearance</h2>
+          <div className="setRow">
+            <span className="setText">
+              <span>Screens</span>
+              <small>"Match my phone" follows your phone or computer's dark mode setting.</small>
+            </span>
+            <div className="segmented" role="radiogroup" aria-label="Appearance">
+              {(
+                [
+                  ['dark', 'Dark'],
+                  ['light', 'Light'],
+                  ['system', 'Match my phone'],
+                ] as [Appearance, string][]
+              ).map(([id, name]) => (
+                <button key={id} role="radio" aria-checked={s.appearance === id} className={s.appearance === id ? 'on' : ''} onClick={() => setSettings({ appearance: id })}>
+                  {name}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+
         <section className="card setCard">
           <h2>Board</h2>
           <div className="themePicker" role="radiogroup" aria-label="Board colours">

@@ -322,9 +322,12 @@ export function Board(p: Props) {
       <circle cx={cx} cy={cy} r={R - 8} fill="none" stroke={player === 0 ? 'rgba(120,105,85,0.35)' : 'rgba(255,255,255,0.12)'} strokeWidth={2} />
       {ring && <circle cx={cx} cy={cy} r={R + 2} className={`checkerRing ${ring}`} />}
       {label !== undefined && (
-        <text x={cx} y={cy + 7} className={`count p${player}`} textAnchor="middle">
-          {label}
-        </text>
+        <g className={`countBadge p${player}`}>
+          <circle cx={cx} cy={cy} r={17} />
+          <text x={cx} y={cy + 7} className="count" textAnchor="middle">
+            {label}
+          </text>
+        </g>
       )}
     </g>
     )
@@ -467,6 +470,17 @@ export function Board(p: Props) {
       {Array.from({ length: offHuman }, (_, k) => (
         <rect key={`oh${k}`} x={TRAY_X + 17} y={BOTTOM - 22 - k * 16} width={70} height={12} rx={3} fill={ref('ck0')} stroke={theme.ck0Edge} />
       ))}
+      {/* how many are off, once there are a few */}
+      {offBot >= 3 && (
+        <text x={TRAY_X + 52} y={TOP + 10 + offBot * 16 + 18} className="offCount" textAnchor="middle">
+          {offBot} off
+        </text>
+      )}
+      {offHuman >= 3 && (
+        <text x={TRAY_X + 52} y={BOTTOM - 22 - (offHuman - 1) * 16 - 10} className="offCount" textAnchor="middle">
+          {offHuman} off
+        </text>
+      )}
       {/* a checker borne off slides to the tray before it lands */}
       {p.animate &&
         slides.list

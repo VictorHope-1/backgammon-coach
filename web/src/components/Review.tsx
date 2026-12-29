@@ -1,5 +1,5 @@
 // Post-game review screen: step through every decision with gnubg's verdict.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import type { GameState } from '../game/match'
 import { explain } from '../game/explain'
 import { accuracy, performanceRating, ratingName, reviewGame, type GameReview, type Label, type PlayerSummary, type ReviewedDecision } from '../game/review'
@@ -101,6 +101,25 @@ export function Review({ game, matchLength, historyId, subtitle, engineOk = null
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
+
+  // phones: swipe the board to step through, and the verdict sits in a panel at the bottom
+  const phone = usePhone()
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const swipe = useRef<{ x: number; y: number; id: number } | null>(null)
+  const onSwipeStart = (e: RPointerEvent) => {
+    if (e.pointerType === 'mouse') return
+    swipe.current = { x: e.clientX, y: e.clientY, id: e.pointerId }
+  }
+  const onSwipeEnd = (e: RPointerEvent) => {
+    const s0 = swipe.current
+    swipe.current = null
+    if (!s0 || s0.id !== e.pointerId) return
+    const dx = e.clientX - s0.x
+    const dy = e.clientY - s0.y
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+    go(dx < 0 ? i + 1 : i - 1)
+  }
+  const sheetDrag = useRef<number | null>(null)
 
   // keep the current decision visible in the list
   useEffect(() => {
@@ -206,7 +225,7 @@ export function Review({ game, matchLength, historyId, subtitle, engineOk = null
       {header}
       <main className="page reviewPage">
         <section className="boardCol">
-          <div className="boardFrame">
+          <div className="boardFrame swipeArea" onPointerDown={onSwipeStart} onPointerUp={onSwipeEnd} onPointerCancel={() => (swipe.current = null)}>
             <Board
               pos={shown}
               dice={view === 'before' ? (d.dice ?? null) : null}
@@ -274,10 +293,33 @@ export function Review({ game, matchLength, historyId, subtitle, engineOk = null
         <aside className="reviewSide">
           <Summary review={review} names={NAMES} />
 
-          <div className="card verdict">
-            <div className="verdictHead">
+          <div className={`card verdict${phone ? ` sheet${sheetOpen ? ' open' : ''}` : ''}`}>
+            {phone && (
+              <button
+                className="sheetHandle"
+                aria-expanded={sheetOpen}
+                aria-label={sheetOpen ? 'Hide the explanation' : 'Show the explanation'}
+                onClick={() => setSheetOpen((o) => !o)}
+                onPointerDown={(e) => (sheetDrag.current = e.clientY)}
+                onPointerUp={(e) => {
+                  const y0 = sheetDrag.current
+                  sheetDrag.current = null
+                  if (y0 === null) return
+                  if (e.clientY - y0 < -25) setSheetOpen(true)
+                  else if (e.clientY - y0 > 25) setSheetOpen(false)
+                }}
+              >
+                <span />
+              </button>
+            )}
+            <div className="verdictHead" onClick={phone ? () => setSheetOpen((o) => !o) : undefined}>
               <span className={`badge ${d.label}`}>{LABEL_TEXT[d.label]}</span>
               <span className="verdictTitle">{describe(d, NAMES)}</span>
+              {phone && (
+                <span className="sheetPos">
+                  {i + 1}/{decisions.length}
+                </span>
+              )}
             </div>
             {d.label !== 'forced' && d.label !== 'best' && (
               <div className="verdictLoss">
@@ -349,6 +391,19 @@ export function Review({ game, matchLength, historyId, subtitle, engineOk = null
       </main>
     </div>
   )
+}
+
+/** Phone in portrait: the review uses swipes and a bottom panel. */
+function usePhone(): boolean {
+  const q = '(max-width: 720px) and (orientation: portrait)'
+  const [on, setOn] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(q).matches)
+  useEffect(() => {
+    const m = matchMedia(q)
+    const f = () => setOn(m.matches)
+    m.addEventListener('change', f)
+    return () => m.removeEventListener('change', f)
+  }, [])
+  return on
 }
 
 const LABEL_VAR: Record<Label, string> = {

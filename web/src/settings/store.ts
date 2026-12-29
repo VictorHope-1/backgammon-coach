@@ -4,7 +4,11 @@ import { useEffect, useState } from 'react'
 export type BoardTheme = 'classic' | 'navy' | 'walnut' | 'slate' | 'contrast'
 export type GameSpeed = 'slow' | 'normal' | 'fast'
 
+export type Appearance = 'dark' | 'light' | 'system'
+
 export interface Settings {
+  /** Dark or light screens, or whatever the phone or computer is set to. */
+  appearance: Appearance
   theme: BoardTheme
   /** Home board and bear-off tray on the left. */
   leftHanded: boolean
@@ -27,6 +31,7 @@ export interface Settings {
 
 const KEY = 'bg-coach-settings'
 export const DEFAULTS: Settings = {
+  appearance: 'dark',
   theme: 'classic',
   leftHanded: false,
   speed: 'normal',
@@ -61,6 +66,12 @@ export function setSettings(patch: Partial<Settings>) {
     // private mode: keep it for this visit
   }
   for (const l of listeners) l(current)
+}
+
+/** Called with the new settings after every change. */
+export function subscribeSettings(fn: (s: Settings) => void): () => void {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
 }
 
 export function useSettings(): Settings {

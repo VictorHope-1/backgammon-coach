@@ -4,7 +4,7 @@
   position: sticky; top: 0; z-index: 10;
   height: var(--appbar-h); padding: 0 24px;
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  background: rgba(14, 16, 20, 0.85); backdrop-filter: blur(10px);
+  background: var(--bar-bg); backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
 }
 .appbarLeft, .appbarRight { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -38,9 +38,9 @@
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn.primary { background: var(--accent); color: #07140e; }
-.btn.primary:hover:not(:disabled) { background: #48d39f; }
+.btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, white); }
 .btn.secondary { background: var(--surface-3); color: var(--text); border-color: var(--border-strong); }
-.btn.secondary:hover:not(:disabled) { background: #2d3340; }
+.btn.secondary:hover:not(:disabled) { background: var(--secondary-hover); }
 .btn.ghost { background: transparent; color: var(--text-2); }
 .btn.ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .btn.danger { background: var(--danger); color: #1a0606; }
@@ -61,8 +61,8 @@
 .muted { color: var(--text-3); }
 
 .alert { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-radius: var(--radius); border: 1px solid; font-size: 0.9rem; margin-bottom: 16px; }
-.alert.warn { background: var(--warn-soft); border-color: rgba(242, 184, 75, 0.35); color: #f7d58e; }
-.alert.danger { background: var(--danger-soft); border-color: rgba(239, 93, 93, 0.35); color: #f6a5a5; }
+.alert.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 35%, transparent); color: var(--warn-text); }
+.alert.danger { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 35%, transparent); color: var(--danger-text); }
 .alert .alertIcon { flex: none; margin-top: 1px; }
 .alert .alertBody { flex: 1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
 .alert code { background: rgba(0, 0, 0, 0.3); padding: 1px 6px; border-radius: 4px; }
@@ -89,7 +89,7 @@
 .accuracy .accNum { font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
 
 /* ---------- Modal ---------- */
-.modalBackdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: rgba(5, 6, 8, 0.65); backdrop-filter: blur(3px); animation: fade 0.12s ease-out; }
+.modalBackdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: var(--scrim); backdrop-filter: blur(3px); animation: fade 0.12s ease-out; }
 .modal { width: 100%; max-width: 420px; background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); padding: 24px; animation: rise 0.16s ease-out; }
 .modal h2 { font-size: 1.1rem; margin-bottom: 8px; }
 .modal p { margin: 0 0 20px; color: var(--text-2); }
@@ -199,9 +199,15 @@
 .target-tray:hover { opacity: 0.3; }
 .checkerRing { fill: none; stroke: var(--accent); stroke-width: 3; opacity: 0.9; pointer-events: none; }
 .checkerRing.selected { stroke-width: 5; filter: drop-shadow(0 0 6px rgba(54, 196, 143, 0.8)); }
-.count { font-size: 19px; font-weight: 750; pointer-events: none; font-family: inherit; }
-.count.p0 { fill: #2a2520; }
-.count.p1 { fill: #f2ede2; }
+/* how many checkers are on a point, shown when there are more than fit */
+.countBadge { pointer-events: none; }
+.countBadge circle { stroke-width: 2; }
+.countBadge.p0 circle { fill: #1f2329; stroke: #f7f3ea; }
+.countBadge.p1 circle { fill: #f7f3ea; stroke: #1f2329; }
+.count { font-size: 20px; font-weight: 800; pointer-events: none; font-family: inherit; }
+.countBadge.p0 .count { fill: #f7f3ea; }
+.countBadge.p1 .count { fill: #1f2329; }
+.offCount { font-size: 13px; font-weight: 700; fill: rgba(240, 225, 200, 0.75); font-family: inherit; pointer-events: none; }
 .cubeval { font-size: 20px; font-weight: 800; fill: #1b1b1b; font-family: inherit; }
 .cube.offerable { cursor: pointer; }
 .cube.offerable rect:nth-of-type(2) { stroke: var(--accent, #34c98a); stroke-width: 3; }
@@ -217,7 +223,7 @@
 .segmented { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .segmented button { font: inherit; font-size: 0.85rem; font-weight: 600; height: 32px; padding: 0 14px; border-radius: 7px; border: 0; background: transparent; color: var(--text-2); cursor: pointer; }
 .segmented button:hover:not(:disabled) { color: var(--text); }
-.segmented button.on { background: var(--surface-3); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.3); }
+.segmented button.on { background: var(--surface-3); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.15); }
 .segmented button:disabled { opacity: 0.35; cursor: not-allowed; }
 .stepper { display: inline-flex; align-items: center; gap: 6px; }
 .stepper .pos { min-width: 80px; text-align: center; font-size: 0.85rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
@@ -416,7 +422,7 @@ a.btn { text-decoration: none; }
   .tabBar {
     display: flex; position: fixed; z-index: 20; left: 0; right: 0; bottom: 0;
     padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); gap: 8px;
-    background: rgba(14, 16, 20, 0.94); backdrop-filter: blur(10px); border-top: 1px solid var(--border);
+    background: var(--bar-bg); backdrop-filter: blur(10px); border-top: 1px solid var(--border);
   }
   .tabBar a { flex: 1; flex-direction: column; justify-content: center; gap: 2px; height: 50px; font-size: 0.72rem; }
   .tabBar a.on { color: var(--accent); }
@@ -505,8 +511,8 @@ a.btn { text-decoration: none; }
 .centerHint { text-align: center; margin-top: 0; }
 .lessonResult { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: var(--radius); font-size: 0.9rem; }
 .lessonResult > span { flex: 1 1 200px; }
-.lessonResult.ok { background: var(--accent-soft); color: #9fe5c7; }
-.lessonResult.bad { background: color-mix(in srgb, var(--l-mistake) 14%, transparent); color: #f7c08e; }
+.lessonResult.ok { background: var(--accent-soft); color: var(--ok-text); }
+.lessonResult.bad { background: color-mix(in srgb, var(--l-mistake) 14%, transparent); color: var(--mistake-text); }
 .quizOptions { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .quizOption {
   font: inherit; text-align: left; color: var(--text); cursor: pointer; padding: 12px 14px; border-radius: var(--radius);
@@ -685,7 +691,7 @@ a.btn { text-decoration: none; }
 @media (max-width: 480px) { .signOutBtn { display: none; } }
 
 /* left-handed board: the layout is mirrored, the writing isn't */
-.board.mirror text { transform: scaleX(-1); transform-box: fill-box; transform-origin: center; }
+.board.mirror text, .board.mirror .countBadge text { transform: scaleX(-1); transform-box: fill-box; transform-origin: center; }
 /* the opponent's last move */
 .moveArrow { fill: none; stroke: var(--warn); stroke-width: 5; stroke-linecap: round; opacity: 0.75; pointer-events: none; stroke-dasharray: 2 10; }
 .moveArrowHead { fill: var(--warn); }
@@ -706,12 +712,12 @@ a.btn { text-decoration: none; }
   body.gameMode .gameTopBar {
     display: flex; align-items: center; gap: 4px; position: sticky; top: 0; z-index: 25;
     height: calc(44px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 6px 0;
-    background: rgba(14, 16, 20, 0.94); border-bottom: 1px solid var(--border);
+    background: var(--bar-bg); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
   }
   .gameTopTitle { flex: 1; min-width: 0; font-size: 0.86rem; font-weight: 600; color: var(--text-2);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
   .gameTopBar .btn.icon { width: 40px; height: 40px; }
-  .gameMenuScrim { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.4); }
+  .gameMenuScrim { position: fixed; inset: 0; z-index: 30; background: var(--scrim); }
   .gameMenu { position: absolute; right: 8px; top: calc(100% + 4px); z-index: 31; min-width: 200px;
     display: flex; flex-direction: column; padding: 6px; box-shadow: var(--shadow-lg); }
   .gameMenu a, .gameMenu button { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 12px;
@@ -770,3 +776,22 @@ a.btn { text-decoration: none; }
 .dailyGoal.hit .goalRing { color: var(--accent); }
 .goalText { display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
 .goalText small { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+:root[data-theme='light'] .board { filter: drop-shadow(0 12px 28px rgba(30, 25, 15, 0.25)); }
+
+/* ---------- Review on phones: swipe the board, verdict in a pull-up panel ---------- */
+.swipeArea { touch-action: pan-y; }
+.sheetHandle, .sheetPos { display: none; }
+@media (max-width: 720px) and (orientation: portrait) {
+  .reviewPage { padding-bottom: 150px; }
+  .verdict.sheet {
+    position: fixed; z-index: 22; left: 0; right: 0; bottom: calc(62px + env(safe-area-inset-bottom));
+    margin: 0; border-radius: 16px 16px 0 0; border-bottom: 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.35);
+    max-height: 132px; overflow: hidden; transition: max-height 0.25s ease; padding-top: 4px;
+  }
+  .verdict.sheet.open { max-height: 72dvh; overflow-y: auto; }
+  .verdict.sheet .sheetHandle { display: flex; justify-content: center; align-items: center; width: 100%; height: 22px;
+    background: none; border: 0; padding: 0; cursor: grab; touch-action: none; }
+  .sheetHandle span { width: 40px; height: 5px; border-radius: 3px; background: var(--border-strong); }
+  .verdict.sheet .verdictHead { cursor: pointer; }
+  .verdict.sheet .sheetPos { display: inline; margin-left: auto; color: var(--text-3); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+}
