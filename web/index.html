@@ -13,6 +13,14 @@
     <meta name="description" content="Play backgammon, go back over your games and solve puzzles." />
     <title>Gammonly</title>
     <meta name="theme-color" content="#0e1014" />
+    <script>
+      // dark or light before anything draws (settings/appearance.ts keeps it up to date)
+      try {
+        var a = (JSON.parse(localStorage.getItem('bg-coach-settings') || '{}').appearance) || 'dark'
+        if (a === 'system') a = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        document.documentElement.dataset.theme = a
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

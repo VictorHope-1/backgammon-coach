@@ -94,3 +94,12 @@ describe('reopen where you left off', () => {
     expect(resumeTarget('#/', 'garbage', now)).toBeNull()
   })
 })
+
+describe('appearance', () => {
+  test('match my phone follows the system', async () => {
+    const { resolveAppearance } = await import('./settings/appearance')
+    expect(resolveAppearance('system', true)).toBe('dark')
+    expect(resolveAppearance('system', false)).toBe('light')
+    expect(resolveAppearance('light', true)).toBe('light')
+  })
+})

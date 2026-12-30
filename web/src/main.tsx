@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import Root from './Root.tsx'
 import { isNativeApp } from './platform'
+import { startAppearance } from './settings/appearance'
+
+startAppearance()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
